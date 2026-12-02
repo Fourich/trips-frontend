@@ -1,0 +1,54 @@
+.page {
+  width: min(calc(100% - 48px), var(--container-width));
+  min-height: max(660px, calc(100svh - var(--header-height)));
+  margin: auto;
+  padding: 12px 0 100px;
+}
+
+.hero { min-height: 256px; display: grid; place-items: center; text-align: center; }
+.hero h1 { color: var(--color-black); font-size: clamp(31px, 5vw, 40px); font-weight: 700; line-height: 1.38; }
+.form { max-width: 1064px; margin: 20px auto 0; display: grid; gap: 12px; }
+
+.fields {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 484fr) minmax(0, 224fr) minmax(130px, 180fr) 146px;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.cities { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); align-items: center; }
+.swap {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-active);
+  background: var(--color-white);
+  box-shadow: 0 1px 5px #19212b19;
+  cursor: pointer;
+}
+
+.swap:hover { background: var(--color-link-surface); }
+button.submit { margin-inline-start: 10px; font-size: 16px; font-weight: 400; }
+
+@media (max-width: 920px) {
+  .fields { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1fr); }
+  .cities { grid-column: 1 / -1; }
+  button.submit { margin: 0; }
+}
+
+@media (max-width: 520px) {
+  .page { width: calc(100% - 32px); min-height: calc(100svh - 106px); padding: 12px 0 56px; }
+  .hero { min-height: 145px; }
+  .fields {
+    --date-picker-offset: calc(100% - 56px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  button.submit { grid-column: 1 / -1; }
+}

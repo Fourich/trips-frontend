@@ -1,0 +1,52 @@
+.field {
+  min-width: 0;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  background: var(--color-field-overlay);
+  padding: 8px 12px 8px 16px;
+  border-radius: var(--radius-button);
+  position: relative;
+}
+
+.field:focus-within { outline: 2px solid var(--color-link); outline-offset: 2px; }
+.fieldMain { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.label { color: var(--color-muted); font-size: 12px; line-height: 1.25; }
+.suffix { font-size: 12px; color: var(--color-muted); pointer-events: none; }
+.suffix:has(svg) { display: flex; color: var(--color-slate); }
+
+.value, .input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.24;
+  color: var(--color-black);
+}
+
+.input:focus { outline: none; }
+.value, .input { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field:has(.input) { cursor: text; }
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.check:has(:disabled) { color: var(--color-muted); cursor: not-allowed; }

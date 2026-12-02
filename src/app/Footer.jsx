@@ -1,0 +1,51 @@
+import styles from './Footer.module.css'
+
+const serviceLabels = [
+  'Правила сервиса',
+  'Обмен и возврат авиабилетов',
+  'Условия акций',
+  'В помощь туристам',
+  'Как получить кэшбэк от Т‑Банк Путешествий',
+  'Условия рассрочки и кредита',
+  'Документы для партнеров',
+]
+
+const legalLabels = [
+  'Условия акции «Промокоды на покупку Авиабилетов»',
+  'Условия проведения маркетинговых акций Т‑Банк Путешествий',
+  'Политика обработки персональных данных Т‑Банк Путешествий',
+]
+
+export function Footer() {
+  return (
+    <footer className={styles.footer}>
+      <div className={styles.inner}>
+        <div className={styles.intro}>
+          <div className={styles.top}>
+            <ul className={styles.services}>
+              {serviceLabels.map(label => <li key={label}>{label}</li>)}
+            </ul>
+            <div className={styles.contacts}>
+              <div>
+                <p>8 800 700-11-66</p>
+                <small>Из-за рубежа: 7 499<br />605-01-21</small>
+              </div>
+              <div>
+                <p>999</p>
+                <small>Короткий номер</small>
+              </div>
+            </div>
+          </div>
+          <ul className={styles.legal}>
+            {legalLabels.map(label => <li key={label}>{label}</li>)}
+          </ul>
+        </div>
+        <div className={styles.company}>
+          <p>Сервис предоставляется ООО «Т-Путешествия», ОГРН 1227700720158</p>
+          <p>Адрес местонахождения: Российская Федерация, 125212, г. Москва, Головинское ш., дом 5, корп. 1, помещ. 158</p>
+          <p>© 2006—2026 ООО «Т-Путешествия»</p>
+        </div>
+      </div>
+    </footer>
+  )
+}

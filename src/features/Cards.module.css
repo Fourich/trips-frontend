@@ -1,0 +1,134 @@
+.flight, .hotel { border: 1px solid #c9c9c9; background: var(--color-white); border-radius: var(--radius-card); }
+
+.flight {
+  min-height: 130px;
+  padding: 18px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows: 1fr auto;
+  grid-template-areas: "details price action" "airline price action";
+  align-items: start;
+  column-gap: 19px;
+  row-gap: 14px;
+}
+
+.flightDetails { grid-area: details; display: flex; align-items: flex-start; gap: 17px; }
+.times { display: flex; align-items: flex-start; min-width: 0; flex: 0 1 246px; gap: 10px; }
+.time { display: grid; flex: none; font-size: 17px; line-height: 1.05; }
+.time strong { font-weight: 600; color: var(--color-black); }
+.time small { margin-top: 5px; font-size: 11px; color: var(--color-muted); }
+.time sup { color: var(--color-slate); margin-left: 2px; font-size: 9px; }
+.time:last-child { text-align: right; }
+
+.timeline {
+  position: relative;
+  flex: 1;
+  border-top: 1px solid #d4d7dd;
+  margin-top: 10px;
+  min-width: 10px;
+}
+
+.timeline::before, .timeline::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  top: -4px;
+  border: 1px solid #c8ced7;
+  border-radius: 50%;
+  background: var(--color-white);
+}
+
+.timeline::before { left: 0; }
+.timeline::after { right: 0; }
+.duration { color: var(--color-black); font-size: 14px; }
+.flightPrice { grid-area: price; font-size: 20px; font-weight: 750; color: var(--color-black); line-height: 1.15; white-space: nowrap; }
+.flightAction { grid-area: action; min-width: 107px; }
+.airline { grid-area: airline; display: flex; gap: 8px; align-items: center; align-self: end; color: var(--color-black); font-size: 12px; }
+.airline img { width: 24px; height: 24px; object-fit: contain; flex: none; }
+.airlineNumber { color: var(--color-muted); }
+.airlineMark { display: inline-grid; place-items: center; height: 24px; width: 24px; border-radius: 100%; background: var(--color-link-surface); color: var(--color-link); font-weight: 850; }
+
+.plane { flex: none; transform: rotate(45deg); filter: brightness(0) saturate(0) opacity(.8); }
+.inboundPlane { transform: scaleX(-1) rotate(45deg); }
+
+.flightRoute { grid-area: route; display: flex; align-items: center; gap: 10px; color: var(--color-black); }
+.flightRoute strong { display: block; font-size: 18px; line-height: 1.24; font-weight: 700; }
+.flightRoute small { display: block; color: var(--color-muted); font-size: 11px; }
+.flightStatus { margin-top: 4px; }
+
+.compact {
+  min-height: 117px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "details route" "airline route";
+  position: relative;
+  row-gap: 6px;
+  align-items: center;
+}
+
+.compact .flightDetails { grid-column: 1; grid-row: 1; }
+.compact .flightRoute { grid-column: 2; grid-row: 1 / 3; }
+.compact .flightPrice { grid-column: 1; grid-row: 2; justify-self: end; align-self: center; font-size: 16px; }
+.compact .airline { padding-right: 75px; }
+.compact .airlineNumber { display: none; }
+
+.hotel {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 3px 3px #00000029;
+  border-color: #e4e5e7;
+  border-radius: 28px;
+}
+
+.hotelPicture { width: 100%; aspect-ratio: 280 / 213; object-fit: cover; height: auto; background: var(--color-field); }
+.hotelContent { padding: 16px 20px 20px; display: grid; gap: 26px; flex: 1; }
+.hotelInfo h3 { color: var(--color-black); font-size: 20px; font-weight: 700; line-height: 1.25; }
+.hotelRating, .hotelLocation { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; color: var(--color-muted); font-size: 13px; }
+.hotelRating { margin-top: 9px; }
+.hotelLocation { margin-top: 5px; }
+.rating { padding: 0 5px; font-size: 12px; line-height: 1.7; border-radius: 12px; background: var(--color-positive); color: var(--color-white); font-weight: 800; }
+.hotelAction { display: flex; justify-content: space-between; gap: 5px; align-items: flex-end; }
+.hotelAction strong { color: var(--color-black); font-size: 19px; line-height: 1.1; white-space: nowrap; }
+.hotelAction small { display: block; color: var(--color-muted); font-size: 11px; }
+.hotelAction button { flex-shrink: 0; }
+.selected { border-color: var(--color-primary); }
+
+.hotelCompact {
+  border: 1px solid #c9c9c9;
+  border-radius: var(--radius-card);
+  box-shadow: none;
+  flex-direction: row;
+  gap: 20px;
+  padding: 18px 20px;
+}
+
+.hotelCompact .hotelPicture { width: clamp(97px, 28%, 168px); height: auto; min-height: 100px; max-height: 117px; align-self: center; border-radius: 10px; }
+.hotelCompact .hotelContent { padding: 0; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.hotelCompact .hotelAction { flex-direction: column; align-items: flex-end; text-align: right; justify-content: center; }
+.hotelCompact .hotelAction strong { font-size: 17px; }
+.emptyHotel { min-height: 72px; display: flex; gap: 12px; align-items: center; padding: 16px 20px; border: 1px solid var(--color-outline); border-radius: var(--radius-card); color: var(--color-slate); }
+
+@media (max-width: 630px) {
+  .flight { padding: 13px; min-height: 113px; gap: 10px; }
+  .flightDetails { flex-wrap: wrap; gap: 6px; }
+  .duration { font-size: 12px; }
+  .flightPrice { font-size: 16px; }
+  .flightAction { min-width: 0; padding-inline: 9px; font-size: 13px; align-self: center; }
+  .compact .flightRoute { gap: 6px; }
+  .compact .flightRoute strong { font-size: 14px; }
+  .compact .flightRoute img { display: none; }
+  .compact .flightPrice { align-self: end; }
+  .compact .airline { padding-right: 55px; }
+  .hotelCompact { padding: 12px; gap: 12px; }
+  .hotelCompact .hotelContent { display: flex; flex-direction: column; justify-content: center; }
+  .hotelCompact .hotelAction { align-items: start; text-align: left; }
+  .hotelInfo h3 { font-size: 17px; }
+}
+
+@media (max-width: 390px) {
+  .flight { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "details price" "airline action"; }
+  .compact .airline { padding-right: 0; }
+  .compact .flightPrice { grid-row: 3; grid-column: 1; }
+  .airlineNumber { display: none; }
+}

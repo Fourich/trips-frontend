@@ -1,0 +1,50 @@
+.filters { position: relative; }
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 208px;
+  gap: 11px;
+  padding: 9px 14px;
+  border: 1px solid var(--color-outline);
+  border-radius: 8px;
+  background: #f4f4f4;
+  color: var(--color-black);
+  font-size: 14px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.trigger::-webkit-details-marker { display: none; }
+.trigger:hover { background: var(--color-neutral-hover); }
+.filters[open] .chevron { transform: rotate(180deg); }
+
+.panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 3;
+  width: min(310px, 85vw);
+  background: var(--color-white);
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-card);
+  padding: 16px;
+  box-shadow: 0 10px 40px #19212b23;
+  display: grid;
+  gap: 13px;
+}
+
+.panel button { justify-self: start; padding-left: 0; }
+.field { display: grid; gap: 5px; color: var(--color-ink); font-size: 13px; font-weight: 700; }
+
+.field input, .field select {
+  min-width: 0;
+  width: 100%;
+  min-height: 38px;
+  border-radius: 8px;
+  border: 1px solid var(--color-outline);
+  background: var(--color-white);
+  padding: 6px 9px;
+  color: var(--color-ink);
+}

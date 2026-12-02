@@ -1,0 +1,20 @@
+.dialogItems { display: grid; gap: 13px; }
+.dialogActions { display: flex; align-items: center; justify-content: flex-end; gap: 9px; }
+.reservation { display: grid; gap: 4px; justify-items: start; color: var(--color-slate); }
+.reservation .bookingReference { font-size: 11px; overflow-wrap: anywhere; max-width: 17ch; }
+.reservation small { margin: 0; }
+.failedService { position: relative; }
+.blurredService { filter: blur(2px); opacity: .42; }
+.replacementAction { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; }
+.hotelSuggestion { display: grid; gap: 8px; }
+.hotelSuggestion p { margin: 0; color: var(--color-slate); font-size: 14px; font-weight: 650; }
+.cancellationList { display: grid; gap: 9px; list-style: none; padding: 12px; margin: 0; border-radius: 12px; background: var(--color-field); }
+.cancellationList li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; font-size: 14px; }
+.cancellationList small { color: var(--color-slate); overflow-wrap: anywhere; }
+.decline { justify-self: start; margin-left: -10px; }
+.empty { width: min(calc(100% - 48px), var(--container-width)); margin: auto; padding: 37px 0 77px; display: grid; gap: 16px; justify-items: start; }
+
+@media (max-width: 480px) {
+  .dialogActions { align-items: stretch; flex-direction: column-reverse; }
+  .empty { width: calc(100% - 32px); }
+}

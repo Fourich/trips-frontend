@@ -1,0 +1,29 @@
+:root {
+  --font-main: "Manrope Variable", Manrope, system-ui, sans-serif;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-ink: #19212b;
+  --color-slate: #526071;
+  --color-muted: #676f79;
+  --color-outline: #d4d7db;
+  --color-field: #eff2f7;
+  --color-field-overlay: #244a7f0f;
+  --color-neutral-hover: #e8edf4;
+  --color-primary: #ffdd2d;
+  --color-primary-hover: #ffcd19;
+  --color-primary-soft: #fff2b0;
+  --color-link: #1465df;
+  --color-active: #126df7;
+  --color-link-surface: #eaf3fc;
+  --color-positive: #0b893d;
+  --color-positive-surface: #e5f4ec;
+  --color-warning-surface: #fdf5dc;
+  --color-negative: #a52f21;
+  --color-negative-surface: #fceae6;
+  --color-footer: #292929;
+  --radius-button: 12px;
+  --radius-card: 16px;
+  --radius-dialog: 24px;
+  --container-width: 1200px;
+  --header-height: 72px;
+}

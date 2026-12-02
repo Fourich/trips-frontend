@@ -1,0 +1,17 @@
+name: trips-frontend
+
+services:
+  frontend:
+    build: .
+    image: trips-frontend:standalone
+    ports:
+      - "127.0.0.1:${TRIPS_FRONTEND_PORT:-3000}:80"
+    environment:
+      TRIPS_API_TARGET: "${TRIPS_API_TARGET:-http://host.docker.internal:8080}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 2s
+      retries: 5

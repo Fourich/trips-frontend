@@ -1,0 +1,35 @@
+.stepper { padding: 4px 6px; gap: 2px; }
+.count { min-width: 0; flex: 1; text-align: center; }
+.count span { display: block; }
+
+.count input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--color-black);
+  font-size: 16px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.count input:focus { outline: none; }
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  color: var(--color-active);
+  background: transparent;
+  cursor: pointer;
+}
+
+.stepper button:hover:not(:disabled) { background: var(--color-neutral-hover); }
+.stepper button:disabled { color: var(--color-muted); opacity: .55; cursor: default; }

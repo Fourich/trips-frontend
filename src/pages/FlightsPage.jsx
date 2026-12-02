@@ -1,0 +1,256 @@
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { tripsApi } from '../api/trips'
+import { useCatalog } from '../api/useCatalog'
+import { useDraft } from '../app/DraftContext'
+import { flightsConnect, getFlightQuery, hasFlights, OUTBOUND, RETURN, ROUND_TRIP, selectFlight, updateFilters } from '../features/draft'
+import { flightResults, flightSortOptions } from '../features/flightResults'
+import { formatDate, formatRange, formatRoute, passengers, rubles } from '../features/format'
+import { FlightCard, PlaneIcon } from '../features/Cards'
+import { Button } from '../ui/Button'
+import { Dialog } from '../ui/Dialog'
+import { FilterField, FilterPanel } from '../ui/FilterPanel'
+import { LoadError, Loading, Notice } from '../ui/Feedback'
+import { SelectMenu } from '../ui/SelectMenu'
+import styles from './FlightsPage.module.css'
+
+function FlightFilters({ filters, onChange }) {
+  const count = [filters.maxPrice, filters.period].filter(Boolean).length
+  return (
+    <FilterPanel count={count} onReset={() => onChange(filters.sort ? { sort: filters.sort } : {})}>
+      <FilterField label="Время вылета">
+        <select value={filters.period ?? ''} onChange={event => onChange({ ...filters, period: event.target.value })}>
+          <option value="">Весь день</option><option value="0-6">Ночь · 00:00–06:00</option>
+          <option value="6-12">Утро · 06:00–12:00</option><option value="12-18">День · 12:00–18:00</option>
+          <option value="18-24">Вечер · 18:00–00:00</option>
+        </select>
+      </FilterField>
+      <FilterField label="Максимальная цена, ₽">
+        <input type="number" min="0" step="1" value={filters.maxPrice ?? ''} placeholder="Любая"
+          onChange={event => onChange({ ...filters, maxPrice: event.target.value })} />
+      </FilterField>
+    </FilterPanel>
+  )
+}
+
+function DirectionHeading({ query, direction, active, id }) {
+  return (
+    <div className={styles.directionHeading}>
+      <PlaneIcon direction={direction} />
+      <div>
+        {active
+          ? <h1 id={id}>{formatRoute(query.origin, query.destination)}</h1>
+          : <h2 id={id}>{formatRoute(query.origin, query.destination)}</h2>}
+        <small>{formatDate(query.date, true)}</small>
+      </div>
+    </div>
+  )
+}
+
+function FlightDirection({ query, direction, catalog, draft, active, listRef, position, onActivate, onChangeFilters, onSelect }) {
+  const headingId = useId()
+  const selectedCard = useRef(null)
+  const focusList = useRef(false)
+  const returning = direction === RETURN
+  const directionLabel = returning ? 'обратно' : 'туда'
+  const filters = draft.filters[direction] ?? {}
+  const selected = returning ? draft.returnFlight : draft.outboundFlight
+  const candidates = (catalog.data ?? []).filter(flight => !returning || flightsConnect(draft.outboundFlight, flight))
+  const flights = flightResults(candidates, filters)
+
+  useLayoutEffect(() => {
+    const viewport = listRef.current
+    if (active) {
+      viewport.scrollTop = 0
+      if (focusList.current) {
+        viewport.focus({ preventScroll: true })
+        focusList.current = false
+      }
+      return undefined
+    }
+
+    viewport.scrollTop = position.preview
+    const card = selectedCard.current
+    if (!card) return undefined
+
+    function alignSelectedCard() {
+      if (!viewport.clientHeight) return
+      const top = viewport.getBoundingClientRect().top
+      const selectedBounds = card.getBoundingClientRect()
+      const above = selectedBounds.top - top
+      const below = selectedBounds.bottom - (top + viewport.clientHeight)
+      if (above < 0) viewport.scrollTop += Math.floor(above)
+      else if (below > 0) viewport.scrollTop += Math.ceil(below)
+      position.preview = viewport.scrollTop
+    }
+
+    alignSelectedCard()
+    const observer = new ResizeObserver(alignSelectedCard)
+    observer.observe(viewport)
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [active, catalog.data, listRef, position, selected?.id])
+
+  function activate(event) {
+    focusList.current = event.detail === 0
+    onActivate(direction)
+  }
+
+  return (
+    <section className={[styles.results, returning ? styles.returnColumn : '', active ? '' : styles.inactive].join(' ')}
+      aria-labelledby={headingId}>
+      <div className={styles.directionContent}>
+        <div className={styles.directionBar}>
+          <DirectionHeading query={query} direction={direction} active={active} id={headingId} />
+          {active ? (
+            <SelectMenu label="Сортировка рейсов" options={flightSortOptions} value={filters.sort ?? 'cheapest'}
+              onChange={sort => onChangeFilters(direction, { ...filters, sort })} />
+          ) : (
+            <button type="button" className={styles.activate} aria-label={'Переключиться на рейсы ' + directionLabel}
+              onClick={activate} />
+          )}
+        </div>
+        <div className={styles.resultsBody} aria-hidden={active ? undefined : true}>
+          {active && catalog.loading && <Loading>Ищем рейсы…</Loading>}
+          {active && catalog.error && <LoadError title="Не удалось загрузить рейсы" onRetry={catalog.retry} />}
+          {active && !catalog.loading && !catalog.error && flights.length === 0 && (
+            <Notice tone="neutral" title={candidates.length ? 'Рейсы не подходят под фильтры' : 'Рейсы не найдены'}>
+              {candidates.length ? 'Измените параметры фильтра.' : 'Попробуйте выбрать другую дату или направление.'}
+            </Notice>
+          )}
+          <div className={styles.resultsList} ref={listRef} role="region" aria-label={'Рейсы ' + directionLabel}
+            tabIndex={active ? 0 : undefined}>
+            {flights.map(flight => {
+              const isSelected = selected?.id === flight.id
+              return (
+                <div key={flight.id} ref={isSelected ? selectedCard : undefined}
+                  className={isSelected ? undefined : styles.unselected}>
+                  <FlightCard flight={flight} direction={direction} selected={isSelected}
+                    onSelect={() => onSelect(direction, flight)} disabled={!active} />
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function FlightConfirmation({ draft, onClose, onConfirm }) {
+  const roundTrip = draft.tripType === ROUND_TRIP
+  const price = draft.outboundFlight.price + (draft.returnFlight?.price ?? 0)
+  return (
+    <Dialog title={roundTrip ? 'Ваши рейсы' : 'Ваш рейс'} onClose={onClose}>
+      <div className={styles.confirmCards}>
+        <FlightCard flight={draft.outboundFlight} direction={OUTBOUND} compact />
+        {roundTrip && <FlightCard flight={draft.returnFlight} direction={RETURN} compact />}
+      </div>
+      <div className={styles.confirmTotal}>
+        <div><strong>{roundTrip ? 'Перелёт туда и обратно' : 'Перелёт в одну сторону'}</strong><small>{passengers(draft.guests)}</small></div>
+        <strong>{rubles(price)}</strong>
+      </div>
+      <div className={styles.confirmActions}>
+        <Button variant="text" onClick={onClose}>{roundTrip ? 'Изменить рейсы' : 'Изменить рейс'}</Button>
+        <Button onClick={onConfirm}>Подтвердить</Button>
+      </div>
+    </Dialog>
+  )
+}
+
+export function FlightsPage() {
+  const { draft, setDraft } = useDraft()
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const [confirming, setConfirming] = useState(false)
+  const toolbar = useRef(null)
+  const directions = useRef(null)
+  const outboundList = useRef(null)
+  const returnList = useRef(null)
+  const scrollPositions = useRef({
+    [OUTBOUND]: { page: null, preview: 0 },
+    [RETURN]: { page: null, preview: 0 },
+  })
+  const pendingScroll = useRef(null)
+  const roundTrip = draft.tripType === ROUND_TRIP
+  const outboundQuery = getFlightQuery(draft, OUTBOUND)
+  const returnQuery = getFlightQuery(draft, RETURN)
+  const outbound = useCatalog(tripsApi.flights, outboundQuery)
+  const inbound = useCatalog(tripsApi.flights, returnQuery, roundTrip)
+  const choosingReturn = roundTrip && params.get('direction') === 'return'
+  const direction = choosingReturn ? RETURN : OUTBOUND
+  const filters = draft.filters[direction] ?? {}
+  const canConfirm = hasFlights(draft)
+
+  useLayoutEffect(() => {
+    if (pendingScroll.current?.direction !== direction) return
+    const { top } = pendingScroll.current
+    pendingScroll.current = null
+    window.scrollTo(0, top)
+  }, [direction])
+
+  function changeFilters(target, next) {
+    setDraft(previous => updateFilters(previous, target, next))
+  }
+
+  function activate(target) {
+    if (target === direction) return
+    const previous = scrollPositions.current[direction]
+    const currentList = direction === RETURN ? returnList.current : outboundList.current
+    const toolbarBounds = toolbar.current.getBoundingClientRect()
+    const pageOffset = window.scrollY
+    previous.page = pageOffset
+    previous.preview = Math.max(0, toolbarBounds.bottom - currentList.getBoundingClientRect().top)
+
+    const resultsStart = directions.current.getBoundingClientRect().top + pageOffset - toolbarBounds.height
+    pendingScroll.current = {
+      direction: target,
+      top: scrollPositions.current[target].page ?? Math.min(pageOffset, Math.max(0, resultsStart)),
+    }
+
+    const next = new URLSearchParams(params)
+    if (target === RETURN) next.set('direction', 'return')
+    else next.delete('direction')
+    setParams(next, { replace: true, preventScrollReset: true })
+  }
+
+  function choose(target, flight) {
+    const selected = target === RETURN ? draft.returnFlight : draft.outboundFlight
+    const next = selectFlight(draft, target, flight)
+    const selectionComplete = hasFlights(next)
+    const confirmationShown = draft.flightConfirmationShown || canConfirm
+    setDraft({
+      ...next,
+      flightsConfirmed: selected?.id === flight.id && draft.flightsConfirmed,
+      flightConfirmationShown: confirmationShown || selectionComplete,
+    })
+    if (selectionComplete && !confirmationShown) setConfirming(true)
+    if (!selectionComplete && roundTrip && target === OUTBOUND) activate(RETURN)
+  }
+
+  function confirm() {
+    setDraft(previous => ({ ...previous, flightsConfirmed: true }))
+    navigate('/hotels')
+  }
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.toolbar} ref={toolbar}>
+        <p><img src="/icons/calendar.svg" alt="" width="16" height="16" /> {formatRange(draft.departureDate, draft.returnDate)} <span>·</span> {passengers(draft.guests)}</p>
+        <div className={styles.toolbarActions}>
+          {canConfirm && <Button variant="text" onClick={() => setConfirming(true)}>Подтвердить рейсы</Button>}
+          <FlightFilters key={direction} filters={filters} onChange={value => changeFilters(direction, value)} />
+        </div>
+      </div>
+      <div ref={directions} className={[styles.directions, choosingReturn ? styles.choosingReturn : '', roundTrip ? '' : styles.oneWay].join(' ')}>
+        <FlightDirection query={outboundQuery} direction={OUTBOUND} catalog={outbound} draft={draft}
+          listRef={outboundList} position={scrollPositions.current[OUTBOUND]}
+          active={!choosingReturn} onActivate={activate} onChangeFilters={changeFilters} onSelect={choose} />
+        {roundTrip && <FlightDirection query={returnQuery} direction={RETURN} catalog={inbound} draft={draft}
+          listRef={returnList} position={scrollPositions.current[RETURN]}
+          active={choosingReturn} onActivate={activate} onChangeFilters={changeFilters} onSelect={choose} />}
+      </div>
+      {confirming && canConfirm && <FlightConfirmation draft={draft} onClose={() => setConfirming(false)} onConfirm={confirm} />}
+    </div>
+  )
+}
