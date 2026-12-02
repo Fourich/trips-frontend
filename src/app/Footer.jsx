@@ -24,11 +24,12 @@ const legalLabels = [
   'Политика обработки персональных данных Т‑Банк Путешествий',
 ]
 
-export function Footer() {
+export function Footer({ replacementId }) {
   const [showSimulation, setShowSimulation] = useState(false)
   const { draft } = useDraft()
   const { pathname, state } = useLocation()
-  const orderId = useMatch('/orders/:id')?.params.id
+  const orderMatch = useMatch('/orders/:id')
+  const orderId = orderMatch?.params.id ?? replacementId
   const knownType = orderId
     ? (state?.order?.id === orderId ? state.order : lastKnownOrder(orderId))?.tripType
     : (pathname === '/checkout' ? readPendingBooking()?.body.tripType : null) ?? draft.tripType

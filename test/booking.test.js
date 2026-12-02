@@ -5,12 +5,34 @@ import {
   applyCriteria, createDraft, getHotelStay, selectFlight, selectHotel, toTripRequest, validCriteria,
 } from '../src/features/draft.js'
 import { formatCompactDate, lengthOfStay } from '../src/features/format.js'
+import { flightAlternatives, hotelAlternatives } from '../src/features/orderReplacement.js'
 import { completeBooking, readPendingBooking } from '../src/features/pendingBooking.js'
 import { getOrderNotice, newestOrderSnapshot, shouldPollOrder } from '../src/features/orderStatus.js'
 
 const outbound = { id: 'out', date: '2026-12-12', arrivalDate: '2026-12-13' }
 const inbound = { id: 'back', date: '2026-12-15', arrivalDate: '2026-12-15' }
 const hotel = { id: 'hotel' }
+
+test('flight replacement excludes the failed offer and keeps the existing stay and confirmed return feasible', () => {
+  const failed = { ...outbound, direction: 'OUTBOUND', status: 'FAILED', arrivalTime: '10:00' }
+  const confirmedReturn = { ...inbound, direction: 'RETURN', status: 'SUCCESS', departureTime: '08:00' }
+  const order = { flights: [failed, confirmedReturn], hotelStay: { checkInDate: '2026-12-13' } }
+  const compatible = { ...failed, id: 'earlier' }
+  const missesStay = { ...failed, id: 'late', arrivalDate: '2026-12-14' }
+
+  assert.deepEqual(flightAlternatives(order, 'OUTBOUND', [failed, missesStay, compatible], []), [compatible])
+  assert.deepEqual(flightAlternatives(order, 'OUTBOUND', [failed], []), [])
+})
+
+test('hotel replacement excludes the current hotel and the last rejected replacement', () => {
+  const current = { ...hotel, price: 6000 }
+  const rejected = { id: 'rejected', price: 6200 }
+  const nearby = { id: 'nearby', price: 6400 }
+  const cheap = { id: 'cheap', price: 4500 }
+  const order = { hotel: current, hotelChange: { hotelId: rejected.id, status: 'FAILED' } }
+
+  assert.deepEqual(hotelAlternatives(order, [current, rejected, cheap, nearby]), [nearby, cheap])
+})
 
 test('flight date labels show the abbreviated month and weekday', () => {
   assert.equal(formatCompactDate('2027-01-01'), '1 янв, пт')

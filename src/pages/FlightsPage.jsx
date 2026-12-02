@@ -5,6 +5,7 @@ import { useCatalog } from '../api/useCatalog'
 import { useDraft } from '../app/DraftContext'
 import { flightsConnect, getFlightQuery, hasFlights, OUTBOUND, RETURN, ROUND_TRIP, selectFlight, updateFilters } from '../features/draft'
 import { flightResults, flightSortOptions } from '../features/flightResults'
+import { flightAlternatives } from '../features/orderReplacement'
 import { formatDate, formatRange, formatRoute, passengers, rubles } from '../features/format'
 import { FlightCard, PlaneIcon } from '../features/Cards'
 import { Button } from '../ui/Button'
@@ -47,15 +48,15 @@ function DirectionHeading({ query, direction, active, id }) {
   )
 }
 
-function FlightDirection({ query, direction, catalog, draft, active, listRef, position, onActivate, onChangeFilters, onSelect }) {
+function FlightDirection({
+  query, direction, catalog, candidates, filters, selected, active = true, listRef, position,
+  onActivate, onChangeFilters, onSelect, busy, replacement, error,
+}) {
   const headingId = useId()
   const selectedCard = useRef(null)
   const focusList = useRef(false)
   const returning = direction === RETURN
   const directionLabel = returning ? 'обратно' : 'туда'
-  const filters = draft.filters[direction] ?? {}
-  const selected = returning ? draft.returnFlight : draft.outboundFlight
-  const candidates = (catalog.data ?? []).filter(flight => !returning || flightsConnect(draft.outboundFlight, flight))
   const flights = flightResults(candidates, filters)
 
   useLayoutEffect(() => {
@@ -97,7 +98,7 @@ function FlightDirection({ query, direction, catalog, draft, active, listRef, po
   }
 
   return (
-    <section className={[styles.results, returning ? styles.returnColumn : '', active ? '' : styles.inactive].join(' ')}
+    <section className={[styles.results, returning && !replacement ? styles.returnColumn : '', active ? '' : styles.inactive].join(' ')}
       aria-labelledby={headingId}>
       <div className={styles.directionContent}>
         <div className={styles.directionBar}>
@@ -111,11 +112,14 @@ function FlightDirection({ query, direction, catalog, draft, active, listRef, po
           )}
         </div>
         <div className={styles.resultsBody} aria-hidden={active ? undefined : true}>
+          {error && <Notice tone="danger" title={error} role="alert" />}
           {active && catalog.loading && <Loading>Ищем рейсы…</Loading>}
           {active && catalog.error && <LoadError title="Не удалось загрузить рейсы" onRetry={catalog.retry} />}
           {active && !catalog.loading && !catalog.error && flights.length === 0 && (
             <Notice tone="neutral" title={candidates.length ? 'Рейсы не подходят под фильтры' : 'Рейсы не найдены'}>
-              {candidates.length ? 'Измените параметры фильтра.' : 'Попробуйте выбрать другую дату или направление.'}
+              {candidates.length ? 'Измените параметры фильтра.'
+                : replacement ? 'Подходящих вариантов для замены нет. Можно вернуться к заказу.'
+                  : 'Попробуйте выбрать другую дату или направление.'}
             </Notice>
           )}
           <div className={styles.resultsList} ref={listRef} role="region" aria-label={'Рейсы ' + directionLabel}
@@ -126,7 +130,7 @@ function FlightDirection({ query, direction, catalog, draft, active, listRef, po
                 <div key={flight.id} ref={isSelected ? selectedCard : undefined}
                   className={isSelected ? undefined : styles.unselected}>
                   <FlightCard flight={flight} direction={direction} selected={isSelected}
-                    onSelect={() => onSelect(direction, flight)} disabled={!active} />
+                    onSelect={() => onSelect(direction, flight)} disabled={!active || busy} />
                 </div>
               )
             })}
@@ -134,6 +138,18 @@ function FlightDirection({ query, direction, catalog, draft, active, listRef, po
         </div>
       </div>
     </section>
+  )
+}
+
+function FlightToolbar({ trip, toolbarRef, direction, filters, onChangeFilters, children }) {
+  return (
+    <div className={styles.toolbar} ref={toolbarRef}>
+      <p><img src="/icons/calendar.svg" alt="" width="16" height="16" /> {formatRange(trip.departureDate, trip.returnDate)} <span>·</span> {passengers(trip.guests)}</p>
+      <div className={styles.toolbarActions}>
+        {children}
+        <FlightFilters key={direction} filters={filters} onChange={value => onChangeFilters(direction, value)} />
+      </div>
+    </div>
   )
 }
 
@@ -177,6 +193,7 @@ export function FlightsPage() {
   const returnQuery = getFlightQuery(draft, RETURN)
   const outbound = useCatalog(tripsApi.flights, outboundQuery)
   const inbound = useCatalog(tripsApi.flights, returnQuery, roundTrip)
+  const returnFlights = (inbound.data ?? []).filter(flight => flightsConnect(draft.outboundFlight, flight))
   const choosingReturn = roundTrip && params.get('direction') === 'return'
   const direction = choosingReturn ? RETURN : OUTBOUND
   const filters = draft.filters[direction] ?? {}
@@ -235,22 +252,49 @@ export function FlightsPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.toolbar} ref={toolbar}>
-        <p><img src="/icons/calendar.svg" alt="" width="16" height="16" /> {formatRange(draft.departureDate, draft.returnDate)} <span>·</span> {passengers(draft.guests)}</p>
-        <div className={styles.toolbarActions}>
-          {canConfirm && <Button variant="text" onClick={() => setConfirming(true)}>Подтвердить рейсы</Button>}
-          <FlightFilters key={direction} filters={filters} onChange={value => changeFilters(direction, value)} />
-        </div>
-      </div>
+      <FlightToolbar trip={draft} toolbarRef={toolbar} direction={direction} filters={filters} onChangeFilters={changeFilters}>
+        {canConfirm && <Button variant="text" onClick={() => setConfirming(true)}>Подтвердить рейсы</Button>}
+      </FlightToolbar>
       <div ref={directions} className={[styles.directions, choosingReturn ? styles.choosingReturn : '', roundTrip ? '' : styles.oneWay].join(' ')}>
-        <FlightDirection query={outboundQuery} direction={OUTBOUND} catalog={outbound} draft={draft}
+        <FlightDirection query={outboundQuery} direction={OUTBOUND} catalog={outbound}
+          candidates={outbound.data ?? []} filters={draft.filters[OUTBOUND] ?? {}} selected={draft.outboundFlight}
           listRef={outboundList} position={scrollPositions.current[OUTBOUND]}
           active={!choosingReturn} onActivate={activate} onChangeFilters={changeFilters} onSelect={choose} />
-        {roundTrip && <FlightDirection query={returnQuery} direction={RETURN} catalog={inbound} draft={draft}
+        {roundTrip && <FlightDirection query={returnQuery} direction={RETURN} catalog={inbound}
+          candidates={returnFlights} filters={draft.filters[RETURN] ?? {}} selected={draft.returnFlight}
           listRef={returnList} position={scrollPositions.current[RETURN]}
           active={choosingReturn} onActivate={activate} onChangeFilters={changeFilters} onSelect={choose} />}
       </div>
       {confirming && canConfirm && <FlightConfirmation draft={draft} onClose={() => setConfirming(false)} onConfirm={confirm} />}
+    </div>
+  )
+}
+
+export function ReplacementFlightsPage({ order, direction, onSelect, busy, error }) {
+  const [filters, setFilters] = useState({})
+  const listRef = useRef(null)
+  const query = getFlightQuery(order, direction)
+  const catalog = useCatalog(tripsApi.flights, query)
+  const other = order.flights.find(flight => flight.direction !== direction)
+  const otherCatalog = useCatalog(tripsApi.flights, getFlightQuery(order, other?.direction),
+    Boolean(other) && other.status !== 'SUCCESS')
+  const combinedCatalog = {
+    data: catalog.data,
+    loading: catalog.loading || otherCatalog.loading,
+    error: catalog.error || otherCatalog.error,
+    retry: catalog.error ? catalog.retry : otherCatalog.retry,
+  }
+  const options = flightAlternatives(order, direction, catalog.data ?? [], otherCatalog.data ?? [])
+  const changeFilters = (_direction, next) => setFilters(next)
+
+  return (
+    <div className={styles.page}>
+      <FlightToolbar trip={order} direction={direction} filters={filters} onChangeFilters={changeFilters} />
+      <div className={styles.directions + ' ' + styles.oneWay}>
+        <FlightDirection query={query} direction={direction} catalog={combinedCatalog}
+          candidates={options} filters={filters} listRef={listRef} onChangeFilters={changeFilters}
+          onSelect={(_direction, flight) => onSelect(flight)} busy={busy} error={error} replacement />
+      </div>
     </div>
   )
 }

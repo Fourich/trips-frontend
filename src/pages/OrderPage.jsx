@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useDraft } from '../app/DraftContext'
 import { tripsApi } from '../api/trips'
 import { useCatalog } from '../api/useCatalog'
 import { useLiveOrder } from '../api/useLiveOrder'
-import { getFlightQuery, flightsConnect, hasFlights, resetDraft, toTripRequest, OUTBOUND, RETURN } from '../features/draft'
+import { useOrderMutation } from '../api/useOrderMutation'
+import { hasFlights, resetDraft, toTripRequest, RETURN } from '../features/draft'
 import { FlightCard, HotelCard, EmptyHotel } from '../features/Cards'
 import { lengthOfStay } from '../features/format'
 import { getOrderNotice, includedPrice, isConnectionError } from '../features/orderStatus'
-import { clearPendingBooking, makeIdempotencyKey, readPendingBooking } from '../features/pendingBooking'
+import { canReplaceHotel, hotelAlternatives, hotelReplacementApplied } from '../features/orderReplacement'
+import { clearPendingBooking, readPendingBooking } from '../features/pendingBooking'
 import { ExtraRow, ExtraRows, TripReview, TripSection, TripSummary } from '../features/TripReview'
 import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -51,60 +53,6 @@ function cancellationItems(order, entireTrip) {
   return items.filter(([, item]) => ['PENDING', 'SUCCESS'].includes(item?.status))
 }
 
-function ReplacementFlights({ order, direction, onClose, onSelect, busy, error }) {
-  const query = getFlightQuery(order, direction)
-  const catalog = useCatalog(tripsApi.flights, query)
-  const failedFlight = order.flights.find(flight => flight.direction === direction)
-  const otherFlight = order.flights.find(flight => flight.direction !== direction)
-  const confirmedOther = otherFlight?.status === 'SUCCESS' ? otherFlight : null
-  const otherCatalog = useCatalog(tripsApi.flights, getFlightQuery(order, otherFlight?.direction),
-    Boolean(otherFlight) && !confirmedOther)
-  const loading = catalog.loading || otherCatalog.loading
-  const catalogError = catalog.error || otherCatalog.error
-  const fitsStay = flight => !order.hotelStay || flight.arrivalDate <= order.hotelStay.checkInDate
-  const compatible = (catalog.data ?? []).filter(flight => {
-    if (direction === RETURN) {
-      if (confirmedOther) return flightsConnect(confirmedOther, flight)
-      return otherCatalog.data?.some(candidate => fitsStay(candidate) && flightsConnect(candidate, flight))
-    }
-
-    if (!fitsStay(flight)) return false
-    if (confirmedOther || !otherFlight) return flightsConnect(flight, confirmedOther)
-    return otherCatalog.data?.some(candidate => flightsConnect(flight, candidate))
-  })
-  const alternatives = compatible.filter(flight => flight.id !== failedFlight?.id)
-  const options = alternatives.length ? alternatives.sort((first, second) => first.price - second.price) : compatible
-  return (
-    <Dialog title={direction === RETURN ? 'Выберите обратный рейс' : 'Выберите рейс туда'} onClose={onClose} size="large">
-      <div className={styles.dialogItems}>
-        {error}
-        {loading && <Loading>Ищем рейсы…</Loading>}
-        {catalogError && <LoadError title="Не удалось загрузить рейсы"
-          onRetry={catalog.error ? catalog.retry : otherCatalog.retry} />}
-        {!loading && !catalogError && !options.length && <Notice tone="warning" title="Подходящих рейсов нет">Поездку можно отменить на странице заказа.</Notice>}
-        {options.map(flight => <FlightCard key={flight.id} flight={flight} direction={direction}
-          onSelect={() => onSelect(flight.id)} disabled={busy}
-          action={flight.id === failedFlight?.id ? 'Попробовать ещё раз' : 'Выбрать'} />)}
-      </div>
-    </Dialog>
-  )
-}
-
-function ReplacementHotels({ catalog, alternatives, stayNights, onClose, onSelect, busy, error }) {
-  return (
-    <Dialog title="Выберите другой отель" onClose={onClose} size="large">
-      <div className={styles.dialogItems}>
-        {error}
-        {catalog.loading && <Loading>Ищем отели…</Loading>}
-        {catalog.error && <LoadError title="Не удалось загрузить отели" onRetry={catalog.retry} />}
-        {catalog.data && !alternatives.length && <Notice tone="warning" title="Подходящих отелей нет" />}
-        {alternatives.map(hotel => <HotelCard key={hotel.id} hotel={hotel} compact stayNights={stayNights}
-          onSelect={() => onSelect(hotel.id)} disabled={busy} action="Выбрать этот отель" />)}
-      </div>
-    </Dialog>
-  )
-}
-
 function ConfirmAction({ kind, order, onClose, onConfirm, busy, error }) {
   const cancel = kind === 'cancel'
   const items = cancellationItems(order, cancel)
@@ -134,99 +82,57 @@ function ConfirmAction({ kind, order, onClose, onConfirm, busy, error }) {
 }
 
 function OrderView({ order, refresh, updateFromMutation, loadError, onReset }) {
+  const navigate = useNavigate()
   const [dialog, setDialog] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [actionError, setActionError] = useState(null)
-  const requestInProgress = useRef(false)
-  const actionKeys = useRef(new Map())
+  const { busy, error: actionError, mutate, clearError } = useOrderMutation(order, refresh)
   const review = order.status === 'COMPENSATION_FAILED' || order.hotelChange?.status === 'NEEDS_REVIEW'
   const changingHotel = order.hotelChange?.status === 'IN_PROGRESS'
   const awaitingFlight = order.status === 'WAITING_FOR_FLIGHT'
-  const flightDialog = dialog === OUTBOUND || dialog === RETURN
-  const dialogFlight = flightDialog ? order.flights.find(flight => flight.direction === dialog) : null
   const waitingHotel = order.status === 'WAITING_FOR_HOTEL'
-  const canChangeHotel = !review && !changingHotel && Boolean(order.hotelStay)
-    && (waitingHotel || order.status === 'COMPLETED')
+  const canChangeHotel = canReplaceHotel(order)
   const canDeclineHotel = canChangeHotel && Boolean(order.hotel)
   const canCancel = !review && !changingHotel
     && ['IN_PROGRESS', 'WAITING_FOR_FLIGHT', 'WAITING_FOR_HOTEL', 'COMPLETED'].includes(order.status)
   const hotelCatalog = useCatalog(tripsApi.hotels,
     { destination: order.destination, ...order.hotelStay, guests: order.guests },
-    canChangeHotel && (waitingHotel || dialog === 'hotel'))
-  const originalPrice = order.hotel?.price
-  const alternatives = (hotelCatalog.data ?? []).filter(hotel => hotel.id !== order.hotel?.id)
-    .sort((first, second) => originalPrice == null ? first.price - second.price
-      : Math.abs(first.price - originalPrice) - Math.abs(second.price - originalPrice))
-  const suggestedHotel = waitingHotel ? alternatives[0] : null
+    canChangeHotel && waitingHotel)
+  const suggestedHotel = waitingHotel ? hotelAlternatives(order, hotelCatalog.data ?? [])[0] : null
   const stayNights = lengthOfStay(order.hotelStay ?? order.hotel)
-  const acknowledged = actionError?.applied(order) ?? false
 
-  useEffect(() => {
-    if (!acknowledged) return
-    actionKeys.current.delete(actionError.signature)
-    setActionError(null)
+  function applySnapshot(snapshot) {
     setDialog(null)
-  }, [acknowledged, actionError])
+    updateFromMutation(snapshot)
+  }
 
   function showDialog(name) {
-    setActionError(null)
+    clearError()
     setDialog(name)
   }
 
-  async function mutate(signature, apply, applied) {
-    if (requestInProgress.current) return
-    requestInProgress.current = true
-    setBusy(true)
-    setActionError(null)
-    try {
-      const keys = actionKeys.current
-      if (!keys.has(signature)) keys.set(signature, makeIdempotencyKey())
-      const snapshot = await apply(keys.get(signature))
-      keys.delete(signature)
-      setDialog(null)
-      updateFromMutation(snapshot)
-    } catch (error) {
-      if ([400, 404, 409, 422].includes(error.status)) actionKeys.current.delete(signature)
-      const message = error.status === 409 ? 'Состояние заказа изменилось. Проверяем актуальные данные.'
-        : error.status === 400 || error.status === 422 ? 'Этот вариант больше не доступен. Выберите другой.'
-          : 'Не удалось получить ответ. Проверьте соединение и повторите действие.'
-      setActionError({ signature, message, applied })
-      refresh()
-    } finally {
-      requestInProgress.current = false
-      setBusy(false)
-    }
+  function openReplacement(section, parameters = {}) {
+    const query = new URLSearchParams({ order: order.id, ...parameters })
+    navigate(section + '?' + query, { state: { order } })
   }
 
   function changeHotel(hotelId) {
-    return mutate('hotel:' + hotelId, key => tripsApi.replaceHotel(order.id, hotelId, key), next => {
-      if (waitingHotel) return (next.hotel?.id ?? null) === hotelId && next.updatedAt !== order.updatedAt
-      return next.hotelChange?.hotelId === hotelId && next.hotelChange.id !== order.hotelChange?.id
-    })
-  }
-
-  function changeFlight(direction, flightId) {
-    return mutate('flight:' + direction + ':' + flightId,
-      key => tripsApi.replaceFlight(order.id, direction, flightId, key),
-      next => next.updatedAt !== order.updatedAt
-        && next.flights.some(flight => flight.direction === direction && flight.id === flightId))
+    return mutate('hotel:' + hotelId, key => tripsApi.replaceHotel(order.id, hotelId, key),
+      next => hotelReplacementApplied(order, next, hotelId), applySnapshot)
   }
 
   function cancelTrip() {
     return mutate('cancel', key => tripsApi.cancel(order.id, key),
-      next => ['COMPENSATING', 'CANCELLED', 'COMPENSATION_FAILED'].includes(next.status))
+      next => ['COMPENSATING', 'CANCELLED', 'COMPENSATION_FAILED'].includes(next.status), applySnapshot)
   }
 
   const [tone, title, description] = getOrderNotice(order)
-  const actionIssue = actionError && !acknowledged && <Notice tone="danger" title={actionError.message} role="alert" />
+  const actionIssue = actionError && <Notice tone="danger" title={actionError} role="alert" />
   const notice = (
     <Notice tone={tone} title={title} role="status">
       {description}
     </Notice>
   )
   const flightPrice = order.flights.reduce((total, flight) => total + (includedPrice(flight) ?? 0), 0)
-  const visibleDialog = !acknowledged && (awaitingFlight && dialogFlight?.status === 'FAILED'
-    || dialog === 'hotel' && canChangeHotel || dialog === 'decline' && canDeclineHotel || dialog === 'cancel' && canCancel)
+  const visibleDialog = dialog === 'decline' && canDeclineHotel || dialog === 'cancel' && canCancel
 
   return (
     <TripReview summary={(
@@ -248,13 +154,13 @@ function OrderView({ order, refresh, updateFromMutation, loadError, onReset }) {
           return (
             <FlightCard key={flight.direction} flight={flight} direction={flight.direction}
               compact blurDetails={flight.status === 'FAILED'} status={<ReservationStatus item={flight} />}
-              onSelect={selectable ? () => showDialog(flight.direction) : undefined}
+              onSelect={selectable ? () => openReplacement('/flights', { direction: flight.direction.toLowerCase() }) : undefined}
               action="Выбрать другой рейс" disabled={busy} />
           )
         })}
       </TripSection>
       <TripSection title="Отель" action={canChangeHotel && !waitingHotel && (
-        <Button variant="text" disabled={busy} onClick={() => showDialog('hotel')}>
+        <Button variant="text" disabled={busy} onClick={() => openReplacement('/hotels')}>
           {order.hotel ? 'Изменить отель' : 'Выбрать другой отель'}
         </Button>
       )}>
@@ -265,7 +171,7 @@ function OrderView({ order, refresh, updateFromMutation, loadError, onReset }) {
             </div>
             {waitingHotel && (
               <div className={styles.replacementAction}>
-                <Button disabled={busy} onClick={() => showDialog('hotel')}>Выбрать другой отель</Button>
+                <Button disabled={busy} onClick={() => openReplacement('/hotels')}>Выбрать другой отель</Button>
               </div>
             )}
           </div>
@@ -290,13 +196,7 @@ function OrderView({ order, refresh, updateFromMutation, loadError, onReset }) {
             status={<StepBadge status={order.insurance?.status} />} />
         </ExtraRows>
       </TripSection>
-      {visibleDialog && flightDialog && <ReplacementFlights order={order} direction={dialog}
-        onClose={() => setDialog(null)} onSelect={flightId => changeFlight(dialog, flightId)}
-        busy={busy} error={actionIssue} />}
-      {visibleDialog && dialog === 'hotel' && <ReplacementHotels catalog={hotelCatalog}
-        alternatives={alternatives} stayNights={stayNights} onClose={() => setDialog(null)}
-        onSelect={changeHotel} busy={busy} error={actionIssue} />}
-      {visibleDialog && (dialog === 'cancel' || dialog === 'decline') && <ConfirmAction kind={dialog} order={order} onClose={() => setDialog(null)}
+      {visibleDialog && <ConfirmAction kind={dialog} order={order} onClose={() => setDialog(null)}
         onConfirm={dialog === 'cancel' ? cancelTrip : () => changeHotel(null)} busy={busy} error={actionIssue} />}
     </TripReview>
   )

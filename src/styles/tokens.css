@@ -25,5 +25,7 @@
   --radius-card: 16px;
   --radius-dialog: 24px;
   --container-width: 1200px;
+  --search-toolbar-width: 698px;
+  --search-toolbar-column-gap: 8px;
   --header-height: 72px;
 }

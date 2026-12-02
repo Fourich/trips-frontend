@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
-import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { DraftProvider, useDraft } from './DraftContext'
 import { Footer } from './Footer'
-import { hasFlights, validCriteria } from '../features/draft'
+import { hasFlights, OUTBOUND, RETURN, validCriteria } from '../features/draft'
 import { readPendingBooking } from '../features/pendingBooking'
 import { lastOrderId } from '../api/useLiveOrder'
 import { Breadcrumbs } from '../ui/Breadcrumbs'
@@ -12,6 +12,7 @@ import { FlightsPage } from '../pages/FlightsPage'
 import { HotelsPage } from '../pages/HotelsPage'
 import { CheckoutPage } from '../pages/CheckoutPage'
 import { OrderPage } from '../pages/OrderPage'
+import { OrderReplacementPage } from '../pages/OrderReplacementPage'
 import { UIKitPage } from '../pages/UIKitPage'
 import styles from './App.module.css'
 
@@ -42,10 +43,13 @@ function Brand() {
 }
 
 function Layout() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const { draft } = useDraft()
   const activeStep = currentStep(pathname)
-  const available = availableSteps(draft)
+  const replacementId = activeStep === 'flight' || activeStep === 'hotel' ? new URLSearchParams(search).get('order') : null
+  const available = replacementId
+    ? { home: '/', order: '/orders/' + encodeURIComponent(replacementId) }
+    : availableSteps(draft)
   const savedOrderId = pathname === '/' ? lastOrderId() : null
   const resumeOrder = pathname === '/' && readPendingBooking() ? '/checkout'
     : savedOrderId ? '/orders/' + encodeURIComponent(savedOrderId) : null
@@ -65,7 +69,7 @@ function Layout() {
         </div>
       </header>
       <main id="main-content" className={styles.main}><Outlet /></main>
-      <Footer />
+      <Footer replacementId={replacementId} />
     </div>
   )
 }
@@ -76,6 +80,16 @@ function RequireStage({ stage, children }) {
   if (available[stage]) return children
   if (stage === 'order' && available.hotel) return <Navigate replace to="/hotels" />
   return <Navigate replace to={available.flight || '/'} />
+}
+
+function SelectionRoute({ stage, children }) {
+  const [params] = useSearchParams()
+  const orderId = params.get('order')
+  if (!orderId) return <RequireStage stage={stage}>{children}</RequireStage>
+
+  const direction = params.get('direction') === 'return' ? RETURN : OUTBOUND
+  return <OrderReplacementPage key={orderId + ':' + stage + ':' + direction}
+    orderId={orderId} stage={stage} direction={direction} />
 }
 
 function NotFound() {
@@ -93,8 +107,8 @@ export function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<SearchPage />} />
-          <Route path="flights" element={<RequireStage stage="flight"><FlightsPage /></RequireStage>} />
-          <Route path="hotels" element={<RequireStage stage="hotel"><HotelsPage /></RequireStage>} />
+          <Route path="flights" element={<SelectionRoute stage="flight"><FlightsPage /></SelectionRoute>} />
+          <Route path="hotels" element={<SelectionRoute stage="hotel"><HotelsPage /></SelectionRoute>} />
           <Route path="checkout" element={<RequireStage stage="order"><CheckoutPage /></RequireStage>} />
           <Route path="orders/:id" element={<OrderPage />} />
           {import.meta.env.DEV && <Route path="ui-kit" element={<UIKitPage />} />}

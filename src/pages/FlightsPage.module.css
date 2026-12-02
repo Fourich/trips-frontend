@@ -7,8 +7,6 @@
   padding: 12px 0 70px;
 }
 
-.page:has(> .oneWay) { max-width: var(--flight-column-max-width); }
-
 .toolbar {
   position: sticky;
   inset-block-start: 0;
@@ -23,7 +21,9 @@
 }
 .toolbar p { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; color: var(--color-slate); font-size: 14px; line-height: 20px; }
 .toolbarActions { display: flex; align-items: center; gap: 8px; }
+.page:has(> .oneWay) .toolbar { max-width: var(--flight-column-max-width); margin-inline: auto; }
 .directions { display: grid; grid-template-columns: minmax(0, 1fr); overflow-anchor: none; }
+.directions.oneWay { max-width: var(--flight-column-max-width); margin-inline: auto; }
 .results { position: relative; min-width: 0; }
 .directionBar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 26px; }
 .directionHeading { display: flex; align-items: center; gap: 9px; min-height: 50px; color: var(--color-black); }
@@ -54,6 +54,24 @@
 .confirmTotal > strong { font-size: 25px; white-space: nowrap; }
 .confirmActions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .confirmActions > button:last-child { min-width: min(190px, 46%); }
+
+@media (min-width: 1248px) {
+  .page { --flight-toolbar-height: 56px; }
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--search-toolbar-width) minmax(0, 1fr);
+    gap: var(--search-toolbar-column-gap);
+  }
+  .toolbar p { grid-area: 1 / 1; }
+  .page:has(> .oneWay) .toolbar { max-width: none; }
+  .page:has(> .oneWay) .toolbar p {
+    grid-area: 1 / 2;
+    margin-inline-start: calc((var(--search-toolbar-width) - var(--flight-column-max-width)) / 2);
+  }
+  .toolbarActions { display: contents; }
+  .toolbarActions > button { grid-area: 1 / 2; justify-self: end; }
+  .toolbarActions > details { grid-area: 1 / 3; justify-self: start; }
+}
 
 @media (min-width: 961px) {
   .directions:not(.oneWay) {
