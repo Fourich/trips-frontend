@@ -4,32 +4,34 @@ React-приложение для поиска рейсов и отелей, о�
 
 ## Запуск в Docker
 
-Для поиска и бронирования отдельно запустите версию `trips` с API `/api/v2`. По умолчанию бэкенд ожидается на порту 8080 компьютера.
+Положите `trips-frontend` и `trips-backend-vibecode` рядом. Из папки `trips-frontend` выполните:
 
 ```sh
-git clone https://github.com/Fourich/trips-frontend.git
-cd trips-frontend
 docker compose up -d --build --wait
 ```
 
-Compose запускает один контейнер фронтенда. Nginx отдаёт сборку React и пересылает запросы `/api/*` на `http://host.docker.internal:8080`. [Открыть фронтенд на порту 3000](http://127.0.0.1:3000/)
+Compose подключает конфигурацию бэкенда и запускает фронтенд, оркестратор, мок-провайдеров, PostgreSQL и Kafka. Nginx направляет запросы `/api/v2/*` на `http://trips:8080` по внутренней сети Docker. [Открыть фронтенд](http://127.0.0.1:3000/) · [Настройки Compose](./compose.yaml)
 
-Для другого адреса API задайте `TRIPS_API_TARGET` в окружении или в файле `.env` рядом с Compose. Укажите схему, хост и порт без завершающего слеша, например `http://host.docker.internal:18080`. Прокси сам передаёт весь путь `/api/v2/…`. На Linux бэкенд должен принимать соединения с адреса хоста, на который указывает `host.docker.internal`. Внешний порт фронтенда можно поменять через `TRIPS_FRONTEND_PORT`. [Настройки Compose](./compose.yaml), [шаблон Nginx](./nginx.conf.template)
+Порт фронтенда задаётся через `TRIPS_FRONTEND_PORT`. Порты бэкенда, моков и Kafka на хосте задаются через `TRIPS_API_PORT`, `TRIPS_PROVIDER_PORT` и `TRIPS_KAFKA_PORT`. Если порт 8080 занят, запустите Compose с `TRIPS_API_PORT=18080`. Внутренний адрес для Nginx при этом остаётся `http://trips:8080`.
 
-Проверка прокси после запуска должна вернуть JSON с ценами страховки и трансфера. Если запрос через 3000 не проходит, проверьте тот же путь напрямую на бэкенде через 8080.
+Проверка прокси возвращает JSON с ценами страховки и трансфера.
 
 ```sh
 curl -fsS http://127.0.0.1:3000/api/v2/catalog/extras
 ```
 
-Для разработки без Docker подойдёт Node.js 22. Vite открывает фронтенд на порту 5173 и проксирует `/api` на `http://127.0.0.1:8080`. Адрес можно переопределить через `TRIPS_API_TARGET`. [Конфигурация Vite](./vite.config.js)
+## Локальная разработка
+
+Запустите бэкенд из папки `trips-backend-vibecode`. В папке фронтенда установите зависимости и запустите Vite на Node.js 22 или новее.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Команда `npm test` запускает тесты фронтенда. `npm run build` собирает приложение в `dist/`.
+Vite проксирует `/api/v2` на `http://127.0.0.1:8080`. Если бэкенд запущен на другом порту, укажите, например, `TRIPS_API_TARGET=http://127.0.0.1:18080 npm run dev`. [Конфигурация Vite](./vite.config.js)
+
+`npm test` запускает тесты фронтенда. `npm run build` собирает приложение в `dist/`.
 
 ## Как экраны используют API
 
@@ -121,4 +123,4 @@ npm run dev
 | Обновление заказа и подписи статусов | [`src/api/useLiveOrder.js`](./src/api/useLiveOrder.js), [`src/features/orderStatus.js`](./src/features/orderStatus.js), [`src/pages/OrderPage.jsx`](./src/pages/OrderPage.jsx) |
 | Маршруты, страницы и компоненты. В режиме разработки доступен `/ui-kit`. | [`src/app/App.jsx`](./src/app/App.jsx), [`src/pages/`](./src/pages/), [`src/ui/`](./src/ui/) |
 
-В отдельном репозитории бэкенда контракт лежит в `src/main/java/com/tbank/trips/v2/`. За запросы отвечают `CatalogController.java` и `BookingController.java`, за поля JSON и перечисления — `BookingApi.java`, за проверку заказа и переходы состояний — `BookingService.java` и `BookingWorkflow.java`.
+В соседнем `trips-backend-vibecode` HTTP-маршруты описаны в `src/main/java/com/tbank/trips/api/` в файлах `CatalogController.java` и `BookingController.java`. Формат запросов и ответов находится в `dto/booking/`, логика заказов — в `saga/booking/`.

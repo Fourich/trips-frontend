@@ -1,10 +1,10 @@
-const base = '/api/v2'
+export const TRIPS_API_PATH = '/api/v2'
 
 async function request(path, { method = 'GET', body, key, signal } = {}) {
   const headers = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (key) headers['Idempotency-Key'] = key
-  const response = await fetch(base + path, {
+  const response = await fetch(TRIPS_API_PATH + path, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -14,13 +14,14 @@ async function request(path, { method = 'GET', body, key, signal } = {}) {
 
   const contentType = response.headers.get('Content-Type') ?? ''
   const data = contentType.includes('json') ? await response.json() : null
-  if (!response.ok) {
-    const error = new Error(data?.message || data?.detail || 'Запрос не выполнен')
-    error.status = response.status
-    error.method = method
-    throw error
-  }
-  return data
+  if (response.ok && data !== null) return data
+
+  const error = new Error(response.ok
+    ? 'API поездок вернул некорректный ответ'
+    : data?.message || data?.detail || 'Запрос не выполнен')
+  error.status = response.ok ? 502 : response.status
+  error.method = method
+  throw error
 }
 
 function catalogPath(kind, parameters) {
@@ -35,7 +36,7 @@ export const tripsApi = {
   findByKey: (key, signal) => request('/trips/by-key/' + encodeURIComponent(key), { signal }),
   getTrip: (id, signal) => request('/trips/' + encodeURIComponent(id), { signal }),
   replaceFlight: (id, direction, flightId, key) => request(
-    '/trips/' + encodeURIComponent(id) + '/flights/' + direction,
+    '/trips/' + encodeURIComponent(id) + '/flights/' + encodeURIComponent(direction),
     { method: 'PUT', body: { flightId }, key },
   ),
   replaceHotel: (id, hotelId, key) => request(

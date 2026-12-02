@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { tripsApi } from '../src/api/trips.js'
 import {
   applyCriteria, createDraft, getHotelStay, selectFlight, selectHotel, toTripRequest, validCriteria,
 } from '../src/features/draft.js'
@@ -99,4 +100,47 @@ test('returning to a tracked order keeps the freshest snapshot for that order', 
   assert.equal(newestOrderSnapshot('trip', completed, accepted), completed)
   assert.equal(newestOrderSnapshot('trip', completed, { ...accepted, id: 'other' }), completed)
   assert.equal(newestOrderSnapshot('other', accepted, completed), null)
+})
+
+test('all trips requests match the backend routes, methods and idempotency headers', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    calls.push({
+      method: request.method,
+      path,
+      key: request.headers['Idempotency-Key'],
+      body: request.body === undefined ? undefined : JSON.parse(request.body),
+    })
+    return Response.json({})
+  })
+
+  await tripsApi.flights({ origin: 'OMS', destination: 'MOW', date: '2027-01-15', guests: 2 })
+  await tripsApi.hotels({ destination: 'MOW', checkInDate: '2027-01-15', checkOutDate: '2027-01-18', guests: 2 })
+  await tripsApi.extras()
+  await tripsApi.createTrip({ tripType: 'ONE_WAY' }, 'create-key')
+  await tripsApi.getTrip('order')
+  await tripsApi.findByKey('create-key')
+  await tripsApi.replaceFlight('order', 'RETURN', 'new-flight', 'flight-key')
+  await tripsApi.replaceHotel('order', null, 'hotel-key')
+  await tripsApi.cancel('order', 'cancel-key')
+
+  assert.deepEqual(calls.map(({ method, path, key, body }) => [method, path, key, body]), [
+    ['GET', '/api/v2/catalog/flights?origin=OMS&destination=MOW&date=2027-01-15&guests=2', undefined, undefined],
+    ['GET', '/api/v2/catalog/hotels?destination=MOW&checkInDate=2027-01-15&checkOutDate=2027-01-18&guests=2', undefined, undefined],
+    ['GET', '/api/v2/catalog/extras', undefined, undefined],
+    ['POST', '/api/v2/trips', 'create-key', { tripType: 'ONE_WAY' }],
+    ['GET', '/api/v2/trips/order', undefined, undefined],
+    ['GET', '/api/v2/trips/by-key/create-key', undefined, undefined],
+    ['PUT', '/api/v2/trips/order/flights/RETURN', 'flight-key', { flightId: 'new-flight' }],
+    ['PUT', '/api/v2/trips/order/hotel', 'hotel-key', { hotelId: null }],
+    ['POST', '/api/v2/trips/order/cancel', 'cancel-key', undefined],
+  ])
+})
+
+test('an HTML response from the wrong upstream is reported as an API error', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('<html></html>', {
+    headers: { 'Content-Type': 'text/html' },
+  }))
+
+  await assert.rejects(tripsApi.extras(), { status: 502, method: 'GET' })
 })
