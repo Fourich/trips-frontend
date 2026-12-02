@@ -7,7 +7,7 @@ server {
     resolver 127.0.0.11 valid=5s ipv6=off;
     resolver_timeout 2s;
 
-    location /api/v2/ {
+    location /api/ {
         set $trips_api_target ${TRIPS_API_TARGET};
         proxy_pass $trips_api_target;
         proxy_set_header X-Forwarded-Proto $scheme;

@@ -1,4 +1,4 @@
-export const TRIPS_API_PATH = '/api/v2'
+export const TRIPS_API_PATH = '/api'
 
 async function request(path, { method = 'GET', body, key, signal } = {}) {
   const headers = { Accept: 'application/json' }

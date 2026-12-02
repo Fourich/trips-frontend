@@ -180,15 +180,15 @@ test('all trips requests match the backend routes, methods and idempotency heade
   await tripsApi.cancel('order', 'cancel-key')
 
   assert.deepEqual(calls.map(({ method, path, key, body }) => [method, path, key, body]), [
-    ['GET', '/api/v2/catalog/flights?origin=OMS&destination=MOW&date=2027-01-15&guests=2', undefined, undefined],
-    ['GET', '/api/v2/catalog/hotels?destination=MOW&checkInDate=2027-01-15&checkOutDate=2027-01-18&guests=2', undefined, undefined],
-    ['GET', '/api/v2/catalog/extras', undefined, undefined],
-    ['POST', '/api/v2/trips', 'create-key', { tripType: 'ONE_WAY' }],
-    ['GET', '/api/v2/trips/order', undefined, undefined],
-    ['GET', '/api/v2/trips/by-key/create-key', undefined, undefined],
-    ['PUT', '/api/v2/trips/order/flights/RETURN', 'flight-key', { flightId: 'new-flight' }],
-    ['PUT', '/api/v2/trips/order/hotel', 'hotel-key', { hotelId: null }],
-    ['POST', '/api/v2/trips/order/cancel', 'cancel-key', undefined],
+    ['GET', '/api/catalog/flights?origin=OMS&destination=MOW&date=2027-01-15&guests=2', undefined, undefined],
+    ['GET', '/api/catalog/hotels?destination=MOW&checkInDate=2027-01-15&checkOutDate=2027-01-18&guests=2', undefined, undefined],
+    ['GET', '/api/catalog/extras', undefined, undefined],
+    ['POST', '/api/trips', 'create-key', { tripType: 'ONE_WAY' }],
+    ['GET', '/api/trips/order', undefined, undefined],
+    ['GET', '/api/trips/by-key/create-key', undefined, undefined],
+    ['PUT', '/api/trips/order/flights/RETURN', 'flight-key', { flightId: 'new-flight' }],
+    ['PUT', '/api/trips/order/hotel', 'hotel-key', { hotelId: null }],
+    ['POST', '/api/trips/order/cancel', 'cancel-key', undefined],
   ])
 })
 
