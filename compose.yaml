@@ -1,8 +1,5 @@
 name: trips-frontend
 
-include:
-  - ../trips-backend-vibecode/docker-compose.yml
-
 services:
   frontend:
     build: .
@@ -10,14 +7,17 @@ services:
     ports:
       - "127.0.0.1:${TRIPS_FRONTEND_PORT:-3000}:80"
     environment:
-      TRIPS_API_TARGET: "http://trips:8080"
-    depends_on:
-      trips:
-        condition: service_healthy
-      providers:
-        condition: service_healthy
+      TRIPS_API_TARGET: ${TRIPS_API_TARGET:-http://trips-api:8080}
+    networks: [link]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/v2/catalog/extras"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 5s
       timeout: 2s
       retries: 5
+
+networks:
+  link:
+    name: ${TRIPS_LINK_NETWORK:-trips-link}
+    ipam:
+      config:
+        - subnet: ${TRIPS_LINK_SUBNET:-192.168.246.0/28}

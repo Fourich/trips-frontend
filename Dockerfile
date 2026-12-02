@@ -10,7 +10,7 @@ COPY src/ src/
 RUN npm run build
 
 FROM nginx:stable-alpine
-ENV TRIPS_API_TARGET=http://trips:8080
+ENV TRIPS_API_TARGET=http://trips-api:8080
 ENV NGINX_ENVSUBST_FILTER=^TRIPS_API_TARGET$
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist/ /usr/share/nginx/html/
