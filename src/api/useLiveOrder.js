@@ -5,7 +5,7 @@ import { newestOrderSnapshot, shouldPollOrder } from '../features/orderStatus'
 const cacheKey = 'trips.order.v1'
 const lastOrderKey = 'trips.last-order.v1'
 
-function lastKnownOrder(id) {
+export function lastKnownOrder(id) {
   try {
     const order = JSON.parse(window.sessionStorage.getItem(cacheKey) || 'null')
     return id === order?.id ? order : null

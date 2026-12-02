@@ -1,10 +1,13 @@
 .page {
   --flight-toolbar-height: 44px;
+  --flight-column-max-width: 718px;
   width: min(calc(100% - 48px), var(--container-width));
   min-height: calc(738px - var(--header-height));
   margin: auto;
   padding: 12px 0 70px;
 }
+
+.page:has(> .oneWay) { max-width: var(--flight-column-max-width); }
 
 .toolbar {
   position: sticky;
@@ -54,7 +57,7 @@
 
 @media (min-width: 961px) {
   .directions:not(.oneWay) {
-    --flight-column-width: min(64%, 718px);
+    --flight-column-width: min(64%, var(--flight-column-max-width));
     --flight-column-gap: 24px;
     position: relative;
     min-height: 206px;
@@ -64,7 +67,6 @@
 
   .directions:not(.oneWay) .results { grid-area: 1 / 1; width: var(--flight-column-width); }
   .directions:not(.oneWay) .inactive { position: absolute; inset-block: 0; }
-  .directions.oneWay { grid-template-columns: minmax(0, 718px); }
 
   .inactive .directionContent {
     position: sticky;

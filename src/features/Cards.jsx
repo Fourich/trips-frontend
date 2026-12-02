@@ -28,10 +28,14 @@ function Airline({ flight }) {
   )
 }
 
-export function FlightCard({ flight, direction, compact = false, selected = false, onSelect, action = 'Выбрать', disabled, status }) {
+export function FlightCard({
+  flight, direction, compact = false, selected = false, blurDetails = false,
+  onSelect, action = 'Выбрать', disabled, status,
+}) {
   const route = formatRoute(flight.origin, flight.destination)
+  const classes = [styles.flight, compact && styles.compact, selected && styles.selected, blurDetails && styles.blurredDetails]
   return (
-    <article className={[styles.flight, compact ? styles.compact : '', selected ? styles.selected : ''].join(' ')}>
+    <article className={classes.filter(Boolean).join(' ')}>
       <div className={styles.flightDetails}>
         <div className={styles.times}>
           <div className={styles.time}>
@@ -53,14 +57,16 @@ export function FlightCard({ flight, direction, compact = false, selected = fals
         <div className={styles.flightRoute}>
           <PlaneIcon direction={direction} />
           <div>
-            <strong>{route}</strong>
-            <small>{formatDate(flight.date, true)}</small>
+            <div className={styles.flightRouteText}>
+              <strong>{route}</strong>
+              <small>{formatDate(flight.date, true)}</small>
+            </div>
             {status && <div className={styles.flightStatus}>{status}</div>}
           </div>
         </div>
       )}
       {onSelect && (
-        <Button variant={selected ? 'outline' : 'secondary'} className={styles.flightAction}
+        <Button variant={selected ? 'outline' : compact ? 'primary' : 'secondary'} className={styles.flightAction}
           onClick={onSelect} disabled={disabled}>{selected ? 'Выбрано' : action}</Button>
       )}
     </article>

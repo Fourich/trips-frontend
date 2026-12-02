@@ -1,107 +1,120 @@
 import { useId, useState } from 'react'
-import { activateSimulation } from '../api/simulations'
+import { ChevronDown } from 'lucide-react'
+import { activateSimulation, deactivateSimulation, getSimulationStatus } from '../api/simulations'
+import { useCatalog } from '../api/useCatalog'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { Notice } from '../ui/Feedback'
+import { LoadError, Loading, Notice } from '../ui/Feedback'
 import { Field } from '../ui/Fields'
 import { RadioCard } from '../ui/RadioCard'
-import { SelectMenu } from '../ui/SelectMenu'
+import { OUTBOUND, RETURN, ROUND_TRIP } from './draft'
 import styles from './SimulationPanel.module.css'
 
-const providers = [
-  { value: 'flight', label: 'Рейс' },
-  { value: 'hotel', label: 'Отель' },
-  { value: 'insurance', label: 'Страховка' },
-  { value: 'transfer', label: 'Трансфер' },
-]
+const outbound = { provider: 'flight', direction: OUTBOUND, title: 'Рейс туда' }
+const inbound = { provider: 'flight', direction: RETURN, title: 'Рейс обратно' }
 
-const directions = [
-  { value: '', label: 'Любое направление' },
-  { value: 'OUTBOUND', label: 'Туда' },
-  { value: 'RETURN', label: 'Обратно' },
+const providers = [
+  { provider: 'hotel', title: 'Отель' },
+  { provider: 'transfer', title: 'Трансфер' },
+  { provider: 'insurance', title: 'Страховка' },
 ]
 
 const actions = [
-  { value: 'book', title: 'Отказ в бронировании', subtitle: 'Мок отклонит следующую бронь' },
+  { value: 'book', title: 'Отказ в бронировании', subtitle: 'Мок отклонит бронирование' },
   { value: 'hang', title: 'Без ответа', subtitle: 'Мок пропустит ответ на бронирование' },
   { value: 'cancel', title: 'Отказ в отмене', subtitle: 'Мок отклонит запрос на отмену брони' },
 ]
 
-export function SimulationPanel({ open, onClose }) {
+function SimulationBlock({ target, group, expanded }) {
   const radioGroup = useId()
-  const [provider, setProvider] = useState('flight')
   const [action, setAction] = useState('book')
-  const [direction, setDirection] = useState('')
   const [count, setCount] = useState('1')
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState(null)
-  const showDirection = provider === 'flight' && action === 'book'
-
-  function change(setter, value) {
-    setter(value)
-    setResult(null)
-  }
+  const [commandError, setCommandError] = useState(null)
+  const scope = { provider: target.provider, direction: target.direction }
+  const { data: active, error: statusError, loading, retry } = useCatalog(getSimulationStatus, scope)
 
   async function submit(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || loading || statusError) return
 
-    setResult(null)
+    setCommandError(null)
     setBusy(true)
     try {
-      await activateSimulation({ provider, action, direction, count })
-      const serviceLabel = providers.find(option => option.value === provider).label
-      const actionLabel = actions.find(option => option.value === action).title
-      setResult({ message: serviceLabel + ' · ' + actionLabel })
+      if (active) {
+        await deactivateSimulation(scope)
+      } else {
+        await activateSimulation({ ...scope, action, count })
+      }
     } catch (error) {
       const connectionFailed = error.name === 'TimeoutError' || error instanceof TypeError
-      setResult({
-        error: connectionFailed ? 'Не получили подтверждение от мок-провайдера.' : error.message,
+      setCommandError({
+        title: active ? 'Не удалось отменить симуляцию' : 'Не удалось включить симуляцию',
+        detail: connectionFailed ? 'Не удалось связаться с мок-провайдером.' : error.message,
       })
     } finally {
+      retry()
       setBusy(false)
     }
   }
 
+  const actionLabel = active ? 'Отменить симуляцию' : 'Включить симуляцию'
+  const pendingLabel = active ? 'Отменяем…' : 'Включаем…'
+  const buttonLabel = loading ? 'Проверяем…' : (busy ? pendingLabel : actionLabel)
+  const settingsDisabled = active || busy
+
+  return (
+    <details className={styles.block} name={group} open={expanded}>
+      <summary className={styles.heading}>
+        <span>{target.title}</span>
+        <ChevronDown size={18} aria-hidden="true" />
+      </summary>
+      <form className={styles.form} aria-label={target.title} onSubmit={submit} aria-busy={busy || loading}>
+        <fieldset className={styles.choices} disabled={settingsDisabled}>
+          <legend>Тип сбоя</legend>
+          {actions.map(option => (
+            <RadioCard key={option.value} name={radioGroup} value={option.value} checked={action === option.value}
+              title={option.title} subtitle={option.subtitle} onChange={() => setAction(option.value)} />
+          ))}
+        </fieldset>
+        <div className={styles.actions}>
+          <Field label="Число попыток" className={styles.count}>
+            <input type="number" min="1" max="2147483647" step="1" required value={count} disabled={settingsDisabled}
+              onChange={event => setCount(event.target.value)} />
+          </Field>
+          {statusError
+            ? <Button variant="secondary" onClick={retry}>Повторить</Button>
+            : <Button type="submit" variant={active ? 'outline' : 'primary'} disabled={busy || loading}>
+              {buttonLabel}
+            </Button>}
+        </div>
+        {statusError
+          ? <Notice tone="danger" title="Не удалось проверить симуляцию" role="alert" />
+          : commandError && (
+            <Notice tone="danger" title={commandError.title} role="alert">{commandError.detail}</Notice>
+          )}
+      </form>
+    </details>
+  )
+}
+
+export function SimulationPanel({ open, onClose, tripType, orderError, retryOrder }) {
+  const group = useId()
+
   if (!open) return null
+
+  const flights = tripType === ROUND_TRIP ? [outbound, inbound] : tripType ? [outbound] : []
+  const targets = [...flights, ...providers]
 
   return (
     <Dialog title="Симуляция сбоев" size="small" onClose={onClose}>
-      <form className={styles.form} onSubmit={submit} aria-busy={busy}>
-        <fieldset className={styles.controls} disabled={busy}>
-          <div className={styles.filters}>
-            <div className={styles.select}>
-              <span>Поставщик</span>
-              <SelectMenu label="Поставщик" value={provider} options={providers}
-                onChange={value => change(setProvider, value)} />
-            </div>
-            {showDirection && (
-              <div className={styles.select}>
-                <span>Направление рейса</span>
-                <SelectMenu label="Направление рейса" value={direction} options={directions}
-                  onChange={value => change(setDirection, value)} />
-              </div>
-            )}
-          </div>
-          <fieldset className={styles.choices}>
-            <legend>Тип сбоя</legend>
-            {actions.map(option => (
-              <RadioCard key={option.value} name={radioGroup} value={option.value} checked={action === option.value}
-                title={option.title} subtitle={option.subtitle} onChange={() => change(setAction, option.value)} />
-            ))}
-          </fieldset>
-          {action !== 'book' && (
-            <Field label="Число попыток" className={styles.count}>
-              <input type="number" min="1" max="2147483647" step="1" required value={count}
-                onChange={event => change(setCount, event.target.value)} />
-            </Field>
-          )}
-        </fieldset>
-        {result && (result.error
-          ? <Notice tone="danger" title="Симуляция не подтверждена" role="alert">{result.error}</Notice>
-          : <Notice tone="success" title="Симуляция включена" role="status">{result.message}</Notice>)}
-        <Button type="submit" disabled={busy}>{busy ? 'Включаем…' : 'Включить симуляцию'}</Button>
-      </form>
+      {!tripType && (orderError
+        ? <LoadError title="Не удалось загрузить рейсы заказа" onRetry={retryOrder} />
+        : <Loading>Определяем тип поездки…</Loading>)}
+      {targets.map(target => (
+        <SimulationBlock key={target.direction ?? target.provider} target={target} group={group}
+          expanded={target === outbound} />
+      ))}
     </Dialog>
   )
 }

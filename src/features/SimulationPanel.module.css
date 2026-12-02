@@ -1,23 +1,35 @@
-.form, .controls, .choices { display: grid; min-width: 0; }
-.form, .controls { gap: 16px; }
-.controls, .choices { margin: 0; padding: 0; border: 0; }
-.choices { gap: 8px; }
+.block + .block { border-top: 1px solid #ecf1f7; }
 
-.filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 8px 0;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 750;
+  cursor: pointer;
+  list-style: none;
 }
 
-.select { display: grid; min-width: 0; gap: 5px; }
-.select > span, .choices legend {
+.heading::-webkit-details-marker { display: none; }
+.heading svg { flex: none; color: var(--color-slate); }
+.block[open] > .heading svg { transform: rotate(180deg); }
+
+.form, .choices { display: grid; min-width: 0; }
+.form { gap: 12px; padding: 0 0 16px; }
+.choices { gap: 8px; margin: 0; padding: 0; border: 0; }
+
+.choices legend {
+  padding: 0 0 6px;
   color: var(--color-slate);
   font-size: 13px;
   font-weight: 650;
 }
 
-.choices legend { padding: 0 0 6px; }
-.count { width: min(100%, 176px); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.count { width: min(100%, 150px); }
 .count input {
   width: 100%;
   min-width: 0;
@@ -28,9 +40,8 @@
 }
 
 .count input:focus { outline: 0; }
-.form > button { justify-self: end; }
 
 @media (max-width: 430px) {
-  .filters { grid-template-columns: 1fr; }
-  .form > button { justify-self: stretch; }
+  .actions { display: grid; }
+  .actions > button { width: 100%; }
 }

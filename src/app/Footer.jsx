@@ -1,4 +1,10 @@
 import { useState } from 'react'
+import { useLocation, useMatch } from 'react-router-dom'
+import { tripsApi } from '../api/trips'
+import { useCatalog } from '../api/useCatalog'
+import { lastKnownOrder } from '../api/useLiveOrder'
+import { readPendingBooking } from '../features/pendingBooking'
+import { useDraft } from './DraftContext'
 import { SimulationPanel } from '../features/SimulationPanel'
 import styles from './Footer.module.css'
 
@@ -20,6 +26,14 @@ const legalLabels = [
 
 export function Footer() {
   const [showSimulation, setShowSimulation] = useState(false)
+  const { draft } = useDraft()
+  const { pathname, state } = useLocation()
+  const orderId = useMatch('/orders/:id')?.params.id
+  const knownType = orderId
+    ? (state?.order?.id === orderId ? state.order : lastKnownOrder(orderId))?.tripType
+    : (pathname === '/checkout' ? readPendingBooking()?.body.tripType : null) ?? draft.tripType
+  const order = useCatalog(tripsApi.getTrip, orderId, showSimulation && Boolean(orderId) && !knownType)
+  const tripType = knownType ?? order.data?.tripType
 
   return (
     <>
@@ -55,7 +69,8 @@ export function Footer() {
           </div>
         </div>
       </footer>
-      <SimulationPanel open={showSimulation} onClose={() => setShowSimulation(false)} />
+      <SimulationPanel open={showSimulation} tripType={tripType} orderError={order.error}
+        retryOrder={order.retry} onClose={() => setShowSimulation(false)} />
     </>
   )
 }

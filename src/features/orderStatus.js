@@ -24,6 +24,9 @@ export function getOrderNotice(order) {
     return ['danger', 'Требуется проверка', 'Проверим брони, связанные со сменой отеля. Сохраните номер заказа.']
   }
   if (order.status === 'WAITING_FOR_FLIGHT') {
+    if (order.flights?.filter(flight => flight.status === 'FAILED').length > 1) {
+      return ['warning', 'Нужны другие рейсы', 'Оба рейса не подтверждены. Замените их в любом порядке или отмените поездку.']
+    }
     const reason = isTimeout(order.failureReason) ? 'Авиакомпания не ответила вовремя.' : 'Авиакомпания не подтвердила рейс.'
     return ['warning', 'Нужен другой рейс', reason + ' Выберите другой рейс или отмените поездку.']
   }

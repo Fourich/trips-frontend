@@ -78,6 +78,10 @@ test('status copy explains a provider timeout and identifies a failed replacemen
     ['warning', 'Нужен другой рейс', 'Авиакомпания не ответила вовремя. Выберите другой рейс или отмените поездку.'],
   )
   assert.deepEqual(getOrderNotice({
+    status: 'WAITING_FOR_FLIGHT',
+    flights: [{ status: 'FAILED' }, { status: 'FAILED' }],
+  }), ['warning', 'Нужны другие рейсы', 'Оба рейса не подтверждены. Замените их в любом порядке или отмените поездку.'])
+  assert.deepEqual(getOrderNotice({
     status: 'COMPLETED',
     hotel: { id: 'confirmed' },
     hotelChange: { status: 'FAILED', failureReason: 'Transfer provider unavailable' },
