@@ -46,6 +46,24 @@
   letter-spacing: .4px;
 }
 
+.bottom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+
+.simulation {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #ffffffb2;
+  cursor: pointer;
+}
+
+.simulation:hover { color: var(--color-white); text-decoration: underline; }
+
 @media (max-width: 840px) {
   .top { flex-direction: column; }
   .contacts { flex: auto; }

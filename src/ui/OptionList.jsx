@@ -80,6 +80,6 @@ export function OptionList({ id, label, options, value, activeIndex, anchor, onS
       </ul>
       {options.length === 0 && <div className={styles.empty} role="status">{emptyMessage}</div>}
     </div>,
-    document.body,
+    anchor.current?.closest('dialog[open]') ?? document.body,
   )
 }

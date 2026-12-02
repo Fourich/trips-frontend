@@ -8,6 +8,7 @@ services:
       - "127.0.0.1:${TRIPS_FRONTEND_PORT:-3000}:80"
     environment:
       TRIPS_API_TARGET: ${TRIPS_API_TARGET:-http://trips-api:8080}
+      TRIPS_PROVIDER_TARGET: ${TRIPS_PROVIDER_TARGET:-http://trips-providers:8081}
     networks: [link]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]

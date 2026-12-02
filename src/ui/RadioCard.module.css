@@ -1,0 +1,43 @@
+.card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 7px 15px;
+  border: 1px solid #ecf1f7;
+  border-radius: 7px;
+  color: #141414;
+  background: var(--color-white);
+  font-family: 'Roboto Variable', Roboto, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 20px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card:has(.radio:focus-visible) { outline: 2px solid var(--color-link); outline-offset: 2px; }
+.card:has(:disabled) { cursor: not-allowed; opacity: .63; }
+
+.radio {
+  appearance: none;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 1px solid var(--color-outline);
+  border-radius: 50%;
+  cursor: inherit;
+}
+
+.radio:checked {
+  border-color: var(--color-primary);
+  background: radial-gradient(circle, #332c09 0 6px, var(--color-primary) 6px);
+}
+
+.radio:focus-visible { outline: none; }
+.description { display: grid; min-width: 0; }
+.subtitle { color: #6c6f71; font-size: 13px; }
+
+@media (forced-colors: active) {
+  .radio { appearance: auto; }
+}

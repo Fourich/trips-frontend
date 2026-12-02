@@ -4,11 +4,19 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    resolver 127.0.0.11 valid=5s ipv6=off;
+    resolver_timeout 2s;
+
     location /api/v2/ {
-        resolver 127.0.0.11 valid=5s ipv6=off;
-        resolver_timeout 2s;
         set $trips_api_target ${TRIPS_API_TARGET};
         proxy_pass $trips_api_target;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location /api/admin/simulate-fail/ {
+        set $trips_provider_target ${TRIPS_PROVIDER_TARGET};
+        proxy_pass $trips_provider_target;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }

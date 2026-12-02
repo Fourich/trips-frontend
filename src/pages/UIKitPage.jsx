@@ -3,6 +3,8 @@ import { Breadcrumbs } from '../ui/Breadcrumbs'
 import { Button } from '../ui/Button'
 import { ComboboxField } from '../ui/ComboboxField'
 import { Check } from '../ui/Fields'
+import { RadioCard } from '../ui/RadioCard'
+import { SelectMenu } from '../ui/SelectMenu'
 import { DatePicker } from '../ui/DatePicker'
 import { GuestStepper } from '../ui/GuestStepper'
 import { Badge, LoadError, Loading, Notice } from '../ui/Feedback'
@@ -20,6 +22,8 @@ export function UIKitPage() {
   const [guests, setGuests] = useState(1)
   const [city, setCity] = useState('OMS')
   const [rating, setRating] = useState('')
+  const [period, setPeriod] = useState('morning')
+  const [example, setExample] = useState('first')
   return (
     <div className={styles.page}>
       <h1>Компоненты Т-Путешествий</h1>
@@ -41,6 +45,8 @@ export function UIKitPage() {
           <DatePicker label="Когда" {...dates} allowOneWay onChange={setDates} />
           <GuestStepper value={guests} onChange={setGuests} />
           <Check>Страховка</Check>
+          <SelectMenu label="Время вылета" value={period} onChange={setPeriod}
+            options={[{ value: 'morning', label: 'Утром' }, { value: 'evening', label: 'Вечером' }]} />
           <FilterPanel count={rating ? 1 : 0} onReset={() => setRating('')}>
             <FilterField label="Рейтинг">
               <select value={rating} onChange={event => setRating(event.target.value)}>
@@ -48,6 +54,12 @@ export function UIKitPage() {
               </select>
             </FilterField>
           </FilterPanel>
+        </div>
+        <div className={styles.row} role="group" aria-label="Радиокарточки">
+          <RadioCard name="ui-kit-radio" value="first" title="Первый вариант" subtitle="Описание первого варианта"
+            checked={example === 'first'} onChange={() => setExample('first')} />
+          <RadioCard name="ui-kit-radio" value="second" title="Второй вариант" subtitle="Описание второго варианта"
+            checked={example === 'second'} onChange={() => setExample('second')} />
         </div>
       </section>
       <section>
