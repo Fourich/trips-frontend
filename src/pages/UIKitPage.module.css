@@ -10,4 +10,6 @@
 .page > section { padding: 20px; border: 1px solid var(--color-outline); border-radius: var(--radius-card); }
 .page h2 { font-size: 21px; margin-bottom: 14px; }
 .row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.row > details { position: static; }
+.row > details > div { top: auto; width: min(310px, 100%); margin-block-start: 8px; }
 .samples { display: grid; gap: 10px; max-width: 430px; margin-top: 16px; }

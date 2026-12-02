@@ -176,6 +176,10 @@ export function getFlightQuery(draft, direction) {
     : { origin: draft.origin, destination: draft.destination, date: draft.departureDate, guests: draft.guests }
 }
 
+export function getHotelQuery(trip, stay) {
+  return { destination: trip.destination, ...stay, guests: trip.guests }
+}
+
 export function validCriteria(draft) {
   return Boolean(cities[draft.origin] && cities[draft.destination]
     && draft.origin !== draft.destination && draft.departureDate

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { hotelReplacementApplied } from '../features/orderReplacement'
 import { makeIdempotencyKey } from '../features/pendingBooking'
+import { tripsApi } from './trips'
 
 export function useOrderMutation(order, refresh) {
   const [busy, setBusy] = useState(false)
@@ -7,7 +9,7 @@ export function useOrderMutation(order, refresh) {
   const requestInProgress = useRef(false)
   const active = useRef(false)
   const actionKeys = useRef(new Map())
-  const acknowledged = issue?.applied(order) ?? false
+  const acknowledged = Boolean(order && issue?.applied(order))
 
   useEffect(() => {
     active.current = true
@@ -27,11 +29,11 @@ export function useOrderMutation(order, refresh) {
     setBusy(true)
     setIssue(null)
     const keys = actionKeys.current
+    let snapshot
     try {
       if (!keys.has(signature)) keys.set(signature, makeIdempotencyKey())
-      const snapshot = await apply(keys.get(signature))
+      snapshot = await apply(keys.get(signature))
       keys.delete(signature)
-      if (active.current) onSuccess(snapshot)
     } catch (error) {
       if (!active.current) return
       if ([400, 404, 409, 422].includes(error.status)) keys.delete(signature)
@@ -40,11 +42,31 @@ export function useOrderMutation(order, refresh) {
           : 'Не удалось получить ответ. Проверьте соединение и повторите действие.'
       setIssue({ signature, message, applied, onSuccess })
       refresh()
+      return
     } finally {
       requestInProgress.current = false
       if (active.current) setBusy(false)
     }
+    if (active.current) onSuccess(snapshot)
   }
 
-  return { busy, error: acknowledged ? null : issue?.message, mutate, clearError: () => setIssue(null) }
+  function replaceFlight(direction, flightId, onSuccess) {
+    return mutate('flight:' + direction + ':' + flightId,
+      key => tripsApi.replaceFlight(order.id, direction, flightId, key),
+      next => next.updatedAt !== order.updatedAt
+        && next.flights.some(flight => flight.direction === direction && flight.id === flightId),
+      onSuccess)
+  }
+
+  function replaceHotel(hotelId, onSuccess) {
+    return mutate('hotel:' + hotelId, key => tripsApi.replaceHotel(order.id, hotelId, key),
+      next => hotelReplacementApplied(order, next, hotelId), onSuccess)
+  }
+
+  function cancelTrip(onSuccess) {
+    return mutate('cancel', key => tripsApi.cancel(order.id, key),
+      next => ['COMPENSATING', 'CANCELLED', 'COMPENSATION_FAILED'].includes(next.status), onSuccess)
+  }
+
+  return { busy, error: acknowledged ? null : issue?.message, clearError: () => setIssue(null), replaceFlight, replaceHotel, cancelTrip }
 }

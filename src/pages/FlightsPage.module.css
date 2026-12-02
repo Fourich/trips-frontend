@@ -55,11 +55,11 @@
 .confirmActions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .confirmActions > button:last-child { min-width: min(190px, 46%); }
 
-@media (min-width: 1248px) {
+@media (width >= 1248px) {
   .page { --flight-toolbar-height: 56px; }
   .toolbar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--search-toolbar-width) minmax(0, 1fr);
+    grid-template-columns: var(--search-toolbar-columns);
     gap: var(--search-toolbar-column-gap);
   }
   .toolbar p { grid-area: 1 / 1; }
@@ -163,7 +163,6 @@
   .page { width: calc(100% - 32px); padding: 12px 0 50px; }
   .toolbar { align-items: flex-start; flex-direction: column; gap: 12px; margin-bottom: 20px; }
   .toolbarActions { justify-content: flex-end; width: 100%; }
-  .toolbarActions summary { min-width: 143px; }
   .directionHeading h1, .directionHeading h2 { font-size: 16px; }
   .directionHeading img { width: 26px; height: 26px; }
   .resultsList { gap: 14px; }

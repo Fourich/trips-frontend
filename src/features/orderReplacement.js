@@ -1,5 +1,14 @@
 import { flightsConnect, RETURN } from './draft.js'
 
+export function canReplaceFlight(order, direction) {
+  return order.status === 'WAITING_FOR_FLIGHT'
+    && order.flights.some(flight => flight.direction === direction && flight.status === 'FAILED')
+}
+
+export function companionFlight(order, direction) {
+  return order.flights.find(flight => flight.direction !== direction)
+}
+
 export function canReplaceHotel(order) {
   return Boolean(order.hotelStay)
     && (order.status === 'WAITING_FOR_HOTEL' || order.status === 'COMPLETED')
@@ -23,7 +32,7 @@ export function hotelReplacementApplied(previous, next, hotelId) {
 
 export function flightAlternatives(order, direction, flights, otherFlights) {
   const current = order.flights.find(flight => flight.direction === direction)
-  const other = order.flights.find(flight => flight.direction !== direction)
+  const other = companionFlight(order, direction)
   const otherOptions = other?.status === 'SUCCESS' ? [other] : otherFlights.filter(flight => flight.id !== other?.id)
   const fitsStay = flight => !order.hotelStay || flight.arrivalDate <= order.hotelStay.checkInDate
 

@@ -33,7 +33,7 @@ export function GuestStepper({ value, onChange, className = '' }) {
       </button>
       <label className={styles.count}>
         <span className={field.label}>Участники</span>
-        <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
+        <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" required
           role="spinbutton" aria-valuemin={1} aria-valuemax={MAX_GUESTS} aria-valuenow={value}
           value={empty ? '' : value} onChange={handleInput} onKeyDown={handleKey}
           onFocus={event => event.currentTarget.select()} onBlur={() => setEmpty(false)} />

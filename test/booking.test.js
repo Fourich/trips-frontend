@@ -1,17 +1,27 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { tripsApi } from '../src/api/trips.js'
+import { orderPath, readReplacement, replacementPath } from '../src/app/orderRoutes.js'
 import {
   applyCriteria, createDraft, getHotelStay, selectFlight, selectHotel, toTripRequest, validCriteria,
 } from '../src/features/draft.js'
 import { formatCompactDate, lengthOfStay } from '../src/features/format.js'
 import { flightAlternatives, hotelAlternatives } from '../src/features/orderReplacement.js'
-import { completeBooking, readPendingBooking } from '../src/features/pendingBooking.js'
+import { clearPendingBooking, completeBooking, readPendingBooking } from '../src/features/pendingBooking.js'
 import { getOrderNotice, newestOrderSnapshot, shouldPollOrder } from '../src/features/orderStatus.js'
 
 const outbound = { id: 'out', date: '2026-12-12', arrivalDate: '2026-12-13' }
 const inbound = { id: 'back', date: '2026-12-15', arrivalDate: '2026-12-15' }
 const hotel = { id: 'hotel' }
+
+test('replacement links preserve the order and recognize only supported flight directions', () => {
+  const url = new URL(replacementPath('trip/123', 'RETURN'), 'http://localhost')
+  assert.equal(url.pathname, '/flights')
+  assert.deepEqual(readReplacement(url.search), { id: 'trip/123', direction: 'RETURN' })
+  assert.deepEqual(readReplacement('?order=trip&direction=wrong'), { id: 'trip', direction: null })
+  assert.equal(orderPath('trip/123'), '/orders/trip%2F123')
+  assert.equal(replacementPath('trip'), '/hotels?order=trip')
+})
 
 test('flight replacement excludes the failed offer and keeps the existing stay and confirmed return feasible', () => {
   const failed = { ...outbound, direction: 'OUTBOUND', status: 'FAILED', arrivalTime: '10:00' }
@@ -94,6 +104,25 @@ test('an uncertain POST stays recoverable and retries the exact saved key and bo
   assert.deepEqual(sent, Array(2).fill({ body: suppliedBody, key: 'saved-key' }))
 })
 
+test('unavailable browser storage does not break reading or clearing pending bookings', t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'window', original)
+    else delete globalThis.window
+  })
+  const denied = new DOMException('Storage denied', 'SecurityError')
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true, value: { get localStorage() { throw denied } },
+  })
+
+  assert.equal(readPendingBooking(), null)
+  assert.doesNotThrow(() => clearPendingBooking('key'))
+  assert.doesNotThrow(() => clearPendingBooking('key', {
+    getItem: () => JSON.stringify({ key: 'key', body: {} }),
+    removeItem() { throw denied },
+  }))
+})
+
 test('status copy explains a provider timeout and identifies a failed replacement transfer', () => {
   assert.deepEqual(
     getOrderNotice({ status: 'WAITING_FOR_FLIGHT', failureReason: 'FLIGHT provider timed out' }),
@@ -168,5 +197,16 @@ test('an HTML response from the wrong upstream is reported as an API error', asy
     headers: { 'Content-Type': 'text/html' },
   }))
 
+  await assert.rejects(tripsApi.extras(), { status: 502, method: 'GET' })
+})
+
+test('malformed API JSON preserves failure statuses and reports malformed success as an upstream error', async t => {
+  t.mock.method(globalThis, 'fetch', async (path, request) => new Response('{', {
+    status: request.method === 'POST' ? 400 : path.endsWith('/missing') ? 404 : 200,
+    headers: { 'Content-Type': 'application/json' },
+  }))
+
+  await assert.rejects(tripsApi.createTrip({}, 'key'), { status: 400, method: 'POST' })
+  await assert.rejects(tripsApi.getTrip('missing'), { status: 404, method: 'GET' })
   await assert.rejects(tripsApi.extras(), { status: 502, method: 'GET' })
 })

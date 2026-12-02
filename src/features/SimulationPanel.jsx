@@ -25,14 +25,21 @@ const actions = [
   { value: 'cancel', title: 'Отказ в отмене', subtitle: 'Мок отклонит запрос на отмену брони' },
 ]
 
-function SimulationBlock({ target, group, expanded }) {
+function SimulationBlock({ target, group, initiallyOpen }) {
   const radioGroup = useId()
+  const [open, setOpen] = useState(initiallyOpen)
   const [action, setAction] = useState('book')
   const [count, setCount] = useState('1')
   const [busy, setBusy] = useState(false)
   const [commandError, setCommandError] = useState(null)
   const scope = { provider: target.provider, direction: target.direction }
-  const { data: active, error: statusError, loading, retry } = useCatalog(getSimulationStatus, scope)
+  const { data: active, error: statusError, loading, retry } = useCatalog(getSimulationStatus, scope, open)
+
+  function toggle(event) {
+    const expanded = event.currentTarget.open
+    if (expanded && !open) retry()
+    setOpen(expanded)
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -49,6 +56,7 @@ function SimulationBlock({ target, group, expanded }) {
     } catch (error) {
       const connectionFailed = error.name === 'TimeoutError' || error instanceof TypeError
       setCommandError({
+        expectedActive: !active,
         title: active ? 'Не удалось отменить симуляцию' : 'Не удалось включить симуляцию',
         detail: connectionFailed ? 'Не удалось связаться с мок-провайдером.' : error.message,
       })
@@ -62,9 +70,10 @@ function SimulationBlock({ target, group, expanded }) {
   const pendingLabel = active ? 'Отменяем…' : 'Включаем…'
   const buttonLabel = loading ? 'Проверяем…' : (busy ? pendingLabel : actionLabel)
   const settingsDisabled = active || busy
+  const showCommandError = commandError && !loading && active !== commandError.expectedActive
 
   return (
-    <details className={styles.block} name={group} open={expanded}>
+    <details className={styles.block} name={group} open={initiallyOpen} onToggle={toggle}>
       <summary className={styles.heading}>
         <span>{target.title}</span>
         <ChevronDown size={18} aria-hidden="true" />
@@ -90,7 +99,7 @@ function SimulationBlock({ target, group, expanded }) {
         </div>
         {statusError
           ? <Notice tone="danger" title="Не удалось проверить симуляцию" role="alert" />
-          : commandError && (
+          : showCommandError && (
             <Notice tone="danger" title={commandError.title} role="alert">{commandError.detail}</Notice>
           )}
       </form>
@@ -113,7 +122,7 @@ export function SimulationPanel({ open, onClose, tripType, orderError, retryOrde
         : <Loading>Определяем тип поездки…</Loading>)}
       {targets.map(target => (
         <SimulationBlock key={target.direction ?? target.provider} target={target} group={group}
-          expanded={target === outbound} />
+          initiallyOpen={target === outbound} />
       ))}
     </Dialog>
   )

@@ -1,21 +1,23 @@
 .page { width: min(calc(100% - 48px), var(--container-width)); min-height: calc(900px - var(--header-height)); margin: auto; padding: 12px 0 66px; }
 
 .assistive { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); position: absolute; white-space: nowrap; }
-.toolbar { display: grid; grid-template-columns: minmax(0, 1fr) var(--search-toolbar-width) minmax(0, 1fr); gap: 10px var(--search-toolbar-column-gap); margin: 0 auto 20px; }
+.toolbar { display: grid; grid-template-columns: var(--search-toolbar-columns); gap: 10px var(--search-toolbar-column-gap); margin: 0 auto 20px; }
 .searchRow { grid-area: 1 / 2; position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; }
 .searchFields { display: grid; grid-template-columns: 240fr 200fr 180fr; gap: 2px; }
 .destination { border-radius: 12px 0 0 12px; }
-.period > button { border-radius: 0; }
+.fixedPeriod, .period > button { border-radius: 0; }
 .guests { border-radius: 0 12px 12px 0; }
 .toolbarActions { display: contents; }
 .controls { grid-area: 1 / 3; align-self: center; justify-self: start; }
 .skipHotel { grid-area: 2 / 2; justify-self: end; white-space: nowrap; }
 .results { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
 
-@media (max-width: 1247px) {
+@media (width < 1248px) {
   .toolbar { width: min(100%, var(--search-toolbar-width)); grid-template-columns: minmax(0, 1fr); }
   .searchRow { grid-area: auto; }
-  .toolbarActions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+  .toolbarActions { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+  .controls > details { position: static; }
+  .controls > details > div { top: auto; margin-block-start: 8px; }
 }
 
 @media (max-width: 1090px) {
@@ -36,6 +38,5 @@
   .searchFields > div, .period > button { min-height: 49px; }
   .searchFields > :not(.period), .period > button { padding-inline: 7px; }
   .searchFields :where(span) { font-size: 12px; }
-  .controls summary { min-width: 143px; }
   .results { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 }

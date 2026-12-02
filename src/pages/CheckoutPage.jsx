@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { tripsApi } from '../api/trips'
 import { useCatalog } from '../api/useCatalog'
-import { useDraft } from '../app/DraftContext'
-import { getHotelStay, OUTBOUND, resetDraft, RETURN, toTripRequest } from '../features/draft'
+import { useDraft, useResetDraft } from '../app/DraftContext'
+import { orderPath } from '../app/orderRoutes'
+import { getHotelStay, OUTBOUND, RETURN, toTripRequest } from '../features/draft'
 import { FlightCard, EmptyHotel, HotelCard } from '../features/Cards'
 import { lengthOfStay } from '../features/format'
 import { clearPendingBooking, completeBooking, readPendingBooking } from '../features/pendingBooking'
@@ -17,15 +18,19 @@ function loadExtras(_query, signal) {
 
 export function CheckoutPage() {
   const navigate = useNavigate()
+  const { state } = useLocation()
   const { draft, setDraft } = useDraft()
+  const resetDraft = useResetDraft()
   const extras = useCatalog(loadExtras, {})
   const [pending, setPending] = useState(readPendingBooking)
   const [sending, setSending] = useState(false)
   const [recovering, setRecovering] = useState(Boolean(pending))
   const [error, setError] = useState('')
+  const [resetAttempt, setResetAttempt] = useState(0)
   const initialPendingKey = useRef(pending?.key)
   const activeRequest = useRef(false)
   const pendingKey = pending?.key
+  const requestReset = Boolean(state?.requestReset || resetAttempt)
 
   useEffect(() => {
     if (!pendingKey) return undefined
@@ -38,10 +43,12 @@ export function CheckoutPage() {
       setRecovering(true)
       try {
         const order = await tripsApi.findByKey(pendingKey, signal)
-        if (!signal.aborted) navigate('/orders/' + encodeURIComponent(order.id), { replace: true, state: { order } })
+        if (!signal.aborted) navigate(orderPath(order.id), { replace: true, state: { order, requestReset } })
       } catch (failure) {
         if (signal.aborted) return
-        setError(failure.status === 404
+        setError(requestReset && failure.status === 404
+          ? 'Заказ пока не найден. Повторите оформление с сохранённым запросом, чтобы проверить результат и при необходимости отменить заказ.'
+          : failure.status === 404
           ? 'Запрос сохранён. Повторите оформление, чтобы продолжить.'
           : 'Не удалось проверить состояние запроса. Проверьте соединение и повторите.')
       } finally {
@@ -49,10 +56,10 @@ export function CheckoutPage() {
       }
     }
 
-    if (initialPendingKey.current === pendingKey) recover()
+    if (initialPendingKey.current === pendingKey || requestReset) recover()
     window.addEventListener('online', recover)
     return () => { controller?.abort(); window.removeEventListener('online', recover) }
-  }, [navigate, pendingKey])
+  }, [navigate, pendingKey, requestReset, resetAttempt])
 
   async function submit() {
     if (activeRequest.current || recovering) return
@@ -62,7 +69,7 @@ export function CheckoutPage() {
     try {
       const body = pending?.body ?? toTripRequest(draft)
       const order = await completeBooking(body)
-      navigate('/orders/' + encodeURIComponent(order.id), { replace: true, state: { order } })
+      navigate(orderPath(order.id), { replace: true, state: { order, requestReset } })
     } catch (failure) {
       const stored = readPendingBooking()
       if (stored && failure.method === 'POST' && (failure.status === 400 || failure.status === 422)) {
@@ -81,12 +88,19 @@ export function CheckoutPage() {
   }
 
   function resetOrder() {
-    if (activeRequest.current || readPendingBooking()) return
-    setDraft(resetDraft)
-    navigate('/', { replace: true })
+    if (activeRequest.current || recovering) return
+    const stored = readPendingBooking()
+    if (!stored) {
+      resetDraft()
+      return
+    }
+    setPending(stored)
+    setRecovering(true)
+    setResetAttempt(value => value + 1)
   }
 
   const locked = Boolean(pending || sending)
+  const resetButton = <Button variant="outline" onClick={resetOrder} disabled={sending || recovering}>Сбросить заказ</Button>
   const issue = error && <Notice tone="danger" title={error} role="alert" />
   const submitButton = (
     <Button onClick={submit} disabled={recovering || sending
@@ -99,7 +113,7 @@ export function CheckoutPage() {
     return (
       <TripReview summary={<TripSummary title="Восстановление заказа" trip={pending.body} totalPrice={null} flights={null}>
         {issue}{submitButton}
-      </TripSummary>}>
+      </TripSummary>} summaryAction={resetButton}>
         <TripSection title="Восстановление заказа" first>
           {recovering ? <Loading>Проверяем оформление…</Loading>
             : <Notice title="Запрос на поездку сохранён">Можно повторить оформление с теми же данными.</Notice>}
@@ -122,7 +136,7 @@ export function CheckoutPage() {
         {issue}
         {submitButton}
       </TripSummary>
-    )} summaryAction={<Button variant="outline" onClick={resetOrder} disabled={locked}>Сбросить заказ</Button>}>
+    )} summaryAction={resetButton}>
       <TripSection title="Перелёт" first action={!locked && <ButtonLink variant="text" size="small" to="/flights">Изменить</ButtonLink>}>
         <FlightCard flight={draft.outboundFlight} direction={OUTBOUND} compact />
         {draft.returnFlight && <FlightCard flight={draft.returnFlight} direction={RETURN} compact />}

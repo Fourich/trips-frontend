@@ -4,27 +4,25 @@ import { useNavigate } from 'react-router-dom'
 import { tripsApi } from '../api/trips'
 import { useCatalog } from '../api/useCatalog'
 import { useDraft } from '../app/DraftContext'
-import { getHotelStay, OUTBOUND, ROUND_TRIP, selectHotel, setHotelStay, updateFilters } from '../features/draft'
-import { cityName, lengthOfStay, nights } from '../features/format'
+import { getHotelQuery, getHotelStay, ROUND_TRIP, selectHotel, setHotelStay, updateFilters } from '../features/draft'
+import { cityName, formatRange, lengthOfStay, nights } from '../features/format'
 import { hotelAlternatives } from '../features/orderReplacement'
 import { HotelCard } from '../features/Cards'
 import { Button } from '../ui/Button'
 import { DatePicker } from '../ui/DatePicker'
 import { TextField } from '../ui/Fields'
-import { FilterField, FilterPanel } from '../ui/FilterPanel'
+import { FilterField, FilterPanel, PriceFilter } from '../ui/FilterPanel'
 import { LoadError, Loading, Notice } from '../ui/Feedback'
 import styles from './HotelsPage.module.css'
 
 function HotelSelection({
   trip, stay, arrivalDate, filters, selected, onChangeStay, onChangeFilters, onSelect, onSkip,
-  replacement, busy, error,
+  replacement, busy, feedback,
 }) {
   const roundTrip = trip.tripType === ROUND_TRIP
   const stayNights = lengthOfStay(stay)
   const validStay = stayNights > 0
-  const catalog = useCatalog(tripsApi.hotels, {
-    destination: trip.destination, ...stay, guests: trip.guests,
-  }, validStay)
+  const catalog = useCatalog(tripsApi.hotels, getHotelQuery(trip, stay), validStay)
   const offers = catalog.data ?? []
   const options = replacement ? hotelAlternatives(trip, offers) : offers
   const hotels = options.filter(hotel =>
@@ -42,9 +40,11 @@ function HotelSelection({
           </Button>
           <div className={styles.searchFields}>
             <TextField label="Где" className={styles.destination}>{cityName(trip.destination)}</TextField>
-            <DatePicker label="Насколько" className={styles.period} start={stay.checkInDate} end={stay.checkOutDate}
-              min={arrivalDate} max={roundTrip ? trip.returnDate : undefined} minNights={1}
-              displayValue={validStay ? undefined : 'Без ночёвки'} disabled={!validStay || !onChangeStay} onChange={onChangeStay} />
+            {replacement
+              ? <TextField label="Насколько" className={styles.fixedPeriod}>{formatRange(stay.checkInDate, stay.checkOutDate)}</TextField>
+              : <DatePicker label="Насколько" className={styles.period} start={stay.checkInDate} end={stay.checkOutDate}
+                min={arrivalDate} max={roundTrip ? trip.returnDate : undefined} minNights={1}
+                displayValue={validStay ? undefined : 'Без ночёвки'} disabled={!validStay} onChange={onChangeStay} />}
             <TextField label="Участники" className={styles.guests}>{trip.guests} чел.</TextField>
           </div>
         </form>
@@ -57,10 +57,8 @@ function HotelSelection({
                   <option value="8.5">От 8,5</option><option value="9">От 9</option>
                 </select>
               </FilterField>
-              <FilterField label="Бюджет за всё проживание, ₽">
-                <input type="number" min="0" step="1" value={filters.maxPrice ?? ''} placeholder="Любая цена"
-                  onChange={event => onChangeFilters({ ...filters, maxPrice: event.target.value })} />
-              </FilterField>
+              <PriceFilter label="Бюджет за всё проживание, ₽" value={filters.maxPrice} placeholder="Любая цена"
+                onChange={maxPrice => onChangeFilters({ ...filters, maxPrice })} />
             </FilterPanel>
           </div>
           {onSkip && <Button variant="outline" className={styles.skipHotel} onClick={onSkip}>
@@ -69,7 +67,7 @@ function HotelSelection({
         </div>
       </div>
 
-      {error && <Notice tone="danger" title={error} role="alert" />}
+      {feedback}
       {!validStay && <Notice tone="warning" title="По этим датам нет ночёвки">Вы можете продолжить без отеля.</Notice>}
       {catalog.loading && <Loading>Ищем отели…</Loading>}
       {catalog.error && <LoadError title="Не удалось загрузить отели" onRetry={catalog.retry} />}
@@ -96,16 +94,15 @@ export function HotelsPage() {
     navigate('/checkout')
   }
 
-  return <HotelSelection trip={draft} stay={getHotelStay(draft)} filters={draft.filters.hotel} selected={draft.hotel}
+  return <HotelSelection trip={draft} stay={getHotelStay(draft)} filters={draft.filters.hotel ?? {}} selected={draft.hotel}
     arrivalDate={draft.outboundFlight?.arrivalDate || draft.departureDate}
     onChangeStay={({ start, end }) => setDraft(previous => setHotelStay(previous, { checkInDate: start, checkOutDate: end }))}
     onChangeFilters={next => setDraft(previous => updateFilters(previous, 'hotel', next))}
     onSelect={continueWith} onSkip={() => continueWith(null)} />
 }
 
-export function ReplacementHotelsPage({ order, onSelect, busy, error }) {
+export function ReplacementHotelsPage({ order, onSelect, busy, feedback }) {
   const [filters, setFilters] = useState({})
   return <HotelSelection trip={order} stay={order.hotelStay}
-    arrivalDate={order.flights.find(flight => flight.direction === OUTBOUND)?.arrivalDate || order.departureDate}
-    filters={filters} onChangeFilters={setFilters} onSelect={onSelect} busy={busy} error={error} replacement />
+    filters={filters} onChangeFilters={setFilters} onSelect={onSelect} busy={busy} feedback={feedback} replacement />
 }

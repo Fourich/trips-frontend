@@ -13,7 +13,10 @@ async function request(path, { method = 'GET', body, key, signal } = {}) {
   })
 
   const contentType = response.headers.get('Content-Type') ?? ''
-  const data = contentType.includes('json') ? await response.json() : null
+  const data = contentType.includes('json') ? await response.json().catch(error => {
+    if (signal?.aborted || error.name === 'AbortError') throw error
+    return null
+  }) : null
   if (response.ok && data !== null) return data
 
   const error = new Error(response.ok

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { tripsApi } from './trips'
 import { newestOrderSnapshot, shouldPollOrder } from '../features/orderStatus'
 
 const cacheKey = 'trips.order.v1'
 const lastOrderKey = 'trips.last-order.v1'
+const refreshEvents = ['online', 'pageshow', 'focus']
 
 export function lastKnownOrder(id) {
   try {
@@ -41,26 +42,26 @@ function rememberOrder(order) {
 }
 
 export function useLiveOrder(id, initialOrder) {
-  const initial = newestOrderSnapshot(id, initialOrder, lastKnownOrder(id))
-  const [result, setResult] = useState(() => ({ id, order: initial }))
+  const initial = useMemo(() => ({ id, order: newestOrderSnapshot(id, initialOrder, lastKnownOrder(id)) }), [id, initialOrder])
+  const [result, setResult] = useState(initial)
   const controls = useRef(null)
 
   useEffect(() => {
-    let order = newestOrderSnapshot(id, initialOrder, lastKnownOrder(id))
+    let { order } = initial
     if (order) rememberOrder(order)
     let controller
     let timer
     let active = true
-    setResult({ id, order })
+    setResult(initial)
 
     function save(snapshot) {
       order = snapshot
       rememberOrder(order)
-      setResult({ id, order })
+      setResult({ id, order, checked: true })
     }
 
-    async function refresh() {
-      if (!active) return
+    async function refresh(force = false) {
+      if (!active || (controller && !force)) return
       clearTimeout(timer)
       controller?.abort()
       controller = new AbortController()
@@ -71,16 +72,25 @@ export function useLiveOrder(id, initialOrder) {
         if (!signal.aborted) save(snapshot)
       } catch (error) {
         failure = error
-        if (!signal.aborted) setResult({ id, order, error })
+        if (!signal.aborted) {
+          if (error.status === 404) {
+            order = null
+            forgetOrder(id)
+          }
+          setResult({ id, order, error, checked: true })
+        }
       } finally {
-        if (!signal.aborted && shouldPollOrder(order, failure)) timer = setTimeout(refresh, 2000)
+        if (!signal.aborted) {
+          controller = null
+          if (shouldPollOrder(order, failure)) timer = setTimeout(refresh, 2000)
+        }
       }
     }
 
     function updateFromMutation(snapshot) {
       if (!active) return
       if (snapshot?.id === id && newestOrderSnapshot(id, order, snapshot) === snapshot) save(snapshot)
-      refresh()
+      refresh(true)
     }
 
     function stop() {
@@ -89,23 +99,23 @@ export function useLiveOrder(id, initialOrder) {
       controller?.abort()
     }
 
-    controls.current = { refresh, updateFromMutation, stop }
+    controls.current = { refresh: () => refresh(true), updateFromMutation, stop }
+    const subscriptions = new AbortController()
     refresh()
-    window.addEventListener('online', refresh)
-    window.addEventListener('pageshow', refresh)
-    window.addEventListener('focus', refresh)
+    for (const event of refreshEvents) {
+      window.addEventListener(event, () => refresh(), { signal: subscriptions.signal })
+    }
     return () => {
       stop()
-      window.removeEventListener('online', refresh)
-      window.removeEventListener('pageshow', refresh)
-      window.removeEventListener('focus', refresh)
+      subscriptions.abort()
       controls.current = null
     }
-  }, [id, initialOrder])
+  }, [id, initial])
 
-  const current = result.id === id ? result : { order: initial }
+  const current = result.id === id ? result : initial
   return {
     order: current.order,
+    checking: !current.checked,
     error: current.error,
     refresh: () => controls.current?.refresh(),
     updateFromMutation: snapshot => controls.current?.updateFromMutation(snapshot),

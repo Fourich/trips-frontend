@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { createDraft, localDate, validCriteria } from '../features/draft'
+import { useNavigate } from 'react-router-dom'
+import { createDraft, localDate, resetDraft, validCriteria } from '../features/draft'
+import { readPendingBooking } from '../features/pendingBooking'
 
 const DraftContext = createContext(null)
 const storageKey = 'trips.draft.v1'
@@ -30,4 +32,15 @@ export function DraftProvider({ children }) {
 
 export function useDraft() {
   return useContext(DraftContext)
+}
+
+export function useResetDraft() {
+  const { setDraft } = useDraft()
+  const navigate = useNavigate()
+  return (keepStartedDraft = false) => {
+    if (!readPendingBooking()) {
+      setDraft(current => keepStartedDraft && current.searchStarted ? current : resetDraft(current))
+    }
+    navigate('/', { replace: true })
+  }
 }

@@ -1,10 +1,11 @@
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { tripsApi } from '../api/trips'
 import { useLiveOrder } from '../api/useLiveOrder'
 import { useOrderMutation } from '../api/useOrderMutation'
-import { canReplaceHotel, hotelReplacementApplied } from '../features/orderReplacement'
+import { orderPath } from '../app/orderRoutes'
+import { canReplaceFlight, canReplaceHotel } from '../features/orderReplacement'
+import { OrderLoadFeedback } from '../features/OrderLoadFeedback'
 import { ButtonLink } from '../ui/Button'
-import { LoadError, Loading } from '../ui/Feedback'
+import { Notice } from '../ui/Feedback'
 import { ReplacementFlightsPage } from './FlightsPage'
 import { ReplacementHotelsPage } from './HotelsPage'
 import styles from './OrderPage.module.css'
@@ -12,42 +13,37 @@ import styles from './OrderPage.module.css'
 export function OrderReplacementPage({ orderId, stage, direction }) {
   const { state } = useLocation()
   const navigate = useNavigate()
-  const orderPath = '/orders/' + encodeURIComponent(orderId)
-  const { order, error: loadError, refresh } = useLiveOrder(orderId, state?.order)
-  const { busy, error, mutate } = useOrderMutation(order, refresh)
+  const backToOrder = orderPath(orderId)
+  const { order, error: loadError, checking, refresh } = useLiveOrder(orderId, state?.order)
+  const { busy, error, replaceFlight, replaceHotel } = useOrderMutation(order, refresh)
 
   function returnToOrder(snapshot) {
-    navigate(orderPath, { replace: true, state: { order: snapshot } })
+    navigate(backToOrder, { replace: true, state: { order: snapshot } })
   }
 
-  function chooseFlight(flight) {
-    return mutate('flight:' + direction + ':' + flight.id,
-      key => tripsApi.replaceFlight(orderId, direction, flight.id, key),
-      next => next.updatedAt !== order.updatedAt
-        && next.flights.some(item => item.direction === direction && item.id === flight.id),
-      returnToOrder)
-  }
+  const canReplace = order && (stage === 'flight' ? canReplaceFlight(order, direction) : canReplaceHotel(order))
+  if (!canReplace) {
+    if (order && !checking && !loadError) return <Navigate to={backToOrder} replace state={{ order }} />
 
-  function chooseHotel(hotel) {
-    return mutate('hotel:' + hotel.id, key => tripsApi.replaceHotel(orderId, hotel.id, key),
-      next => hotelReplacementApplied(order, next, hotel.id), returnToOrder)
-  }
-
-  if (!order) {
     return (
       <div className={styles.empty}>
-        {loadError ? <LoadError title="Не удалось загрузить заказ" onRetry={refresh} /> : <Loading>Загружаем заказ…</Loading>}
-        <ButtonLink variant="text" to={orderPath}>К заказу</ButtonLink>
+        <OrderLoadFeedback error={loadError} onRetry={refresh} />
+        <ButtonLink variant="text" to={backToOrder}>К заказу</ButtonLink>
       </div>
     )
   }
 
-  if (stage === 'flight' && order.status === 'WAITING_FOR_FLIGHT'
-    && order.flights.some(flight => flight.direction === direction && flight.status === 'FAILED')) {
-    return <ReplacementFlightsPage order={order} direction={direction} onSelect={chooseFlight} busy={busy} error={error} />
+  const feedback = (
+    <>
+      <OrderLoadFeedback order={order} error={loadError} onRetry={refresh} />
+      {error && <Notice tone="danger" title={error} role="alert" />}
+    </>
+  )
+  const selectionDisabled = checking || busy || Boolean(loadError)
+  if (stage === 'flight') {
+    return <ReplacementFlightsPage order={order} direction={direction} busy={selectionDisabled} feedback={feedback}
+      onSelect={flight => replaceFlight(direction, flight.id, returnToOrder)} />
   }
-  if (stage === 'hotel' && canReplaceHotel(order)) {
-    return <ReplacementHotelsPage order={order} onSelect={chooseHotel} busy={busy} error={error} />
-  }
-  return <Navigate to={orderPath} replace state={{ order }} />
+  return <ReplacementHotelsPage order={order} busy={selectionDisabled} feedback={feedback}
+    onSelect={hotel => replaceHotel(hotel.id, returnToOrder)} />
 }

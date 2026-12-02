@@ -48,3 +48,7 @@
   padding: 6px 9px;
   color: var(--color-ink);
 }
+
+@media (max-width: 540px) {
+  .trigger { min-width: 143px; }
+}

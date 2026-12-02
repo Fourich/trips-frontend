@@ -3,14 +3,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { tripsApi } from '../api/trips'
 import { useCatalog } from '../api/useCatalog'
 import { useDraft } from '../app/DraftContext'
+import { readFlightDirection } from '../app/orderRoutes'
 import { flightsConnect, getFlightQuery, hasFlights, OUTBOUND, RETURN, ROUND_TRIP, selectFlight, updateFilters } from '../features/draft'
 import { flightResults, flightSortOptions } from '../features/flightResults'
-import { flightAlternatives } from '../features/orderReplacement'
+import { companionFlight, flightAlternatives } from '../features/orderReplacement'
 import { formatDate, formatRange, formatRoute, passengers, rubles } from '../features/format'
 import { FlightCard, PlaneIcon } from '../features/Cards'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { FilterField, FilterPanel } from '../ui/FilterPanel'
+import { FilterField, FilterPanel, PriceFilter } from '../ui/FilterPanel'
 import { LoadError, Loading, Notice } from '../ui/Feedback'
 import { SelectMenu } from '../ui/SelectMenu'
 import styles from './FlightsPage.module.css'
@@ -26,22 +27,19 @@ function FlightFilters({ filters, onChange }) {
           <option value="18-24">Вечер · 18:00–00:00</option>
         </select>
       </FilterField>
-      <FilterField label="Максимальная цена, ₽">
-        <input type="number" min="0" step="1" value={filters.maxPrice ?? ''} placeholder="Любая"
-          onChange={event => onChange({ ...filters, maxPrice: event.target.value })} />
-      </FilterField>
+      <PriceFilter label="Максимальная цена, ₽" value={filters.maxPrice} placeholder="Любая"
+        onChange={maxPrice => onChange({ ...filters, maxPrice })} />
     </FilterPanel>
   )
 }
 
 function DirectionHeading({ query, direction, active, id }) {
+  const Heading = active ? 'h1' : 'h2'
   return (
     <div className={styles.directionHeading}>
       <PlaneIcon direction={direction} />
       <div>
-        {active
-          ? <h1 id={id}>{formatRoute(query.origin, query.destination)}</h1>
-          : <h2 id={id}>{formatRoute(query.origin, query.destination)}</h2>}
+        <Heading id={id}>{formatRoute(query.origin, query.destination)}</Heading>
         <small>{formatDate(query.date, true)}</small>
       </div>
     </div>
@@ -50,7 +48,7 @@ function DirectionHeading({ query, direction, active, id }) {
 
 function FlightDirection({
   query, direction, catalog, candidates, filters, selected, active = true, listRef, position,
-  onActivate, onChangeFilters, onSelect, busy, replacement, error,
+  onActivate, onChangeFilters, onSelect, busy, replacement, feedback,
 }) {
   const headingId = useId()
   const selectedCard = useRef(null)
@@ -112,7 +110,7 @@ function FlightDirection({
           )}
         </div>
         <div className={styles.resultsBody} aria-hidden={active ? undefined : true}>
-          {error && <Notice tone="danger" title={error} role="alert" />}
+          {feedback}
           {active && catalog.loading && <Loading>Ищем рейсы…</Loading>}
           {active && catalog.error && <LoadError title="Не удалось загрузить рейсы" onRetry={catalog.retry} />}
           {active && !catalog.loading && !catalog.error && flights.length === 0 && (
@@ -194,7 +192,7 @@ export function FlightsPage() {
   const outbound = useCatalog(tripsApi.flights, outboundQuery)
   const inbound = useCatalog(tripsApi.flights, returnQuery, roundTrip)
   const returnFlights = (inbound.data ?? []).filter(flight => flightsConnect(draft.outboundFlight, flight))
-  const choosingReturn = roundTrip && params.get('direction') === 'return'
+  const choosingReturn = roundTrip && readFlightDirection(params) === RETURN
   const direction = choosingReturn ? RETURN : OUTBOUND
   const filters = draft.filters[direction] ?? {}
   const canConfirm = hasFlights(draft)
@@ -226,7 +224,7 @@ export function FlightsPage() {
     }
 
     const next = new URLSearchParams(params)
-    if (target === RETURN) next.set('direction', 'return')
+    if (target === RETURN) next.set('direction', target.toLowerCase())
     else next.delete('direction')
     setParams(next, { replace: true, preventScrollReset: true })
   }
@@ -270,12 +268,12 @@ export function FlightsPage() {
   )
 }
 
-export function ReplacementFlightsPage({ order, direction, onSelect, busy, error }) {
+export function ReplacementFlightsPage({ order, direction, onSelect, busy, feedback }) {
   const [filters, setFilters] = useState({})
   const listRef = useRef(null)
   const query = getFlightQuery(order, direction)
   const catalog = useCatalog(tripsApi.flights, query)
-  const other = order.flights.find(flight => flight.direction !== direction)
+  const other = companionFlight(order, direction)
   const otherCatalog = useCatalog(tripsApi.flights, getFlightQuery(order, other?.direction),
     Boolean(other) && other.status !== 'SUCCESS')
   const combinedCatalog = {
@@ -293,7 +291,7 @@ export function ReplacementFlightsPage({ order, direction, onSelect, busy, error
       <div className={styles.directions + ' ' + styles.oneWay}>
         <FlightDirection query={query} direction={direction} catalog={combinedCatalog}
           candidates={options} filters={filters} listRef={listRef} onChangeFilters={changeFilters}
-          onSelect={(_direction, flight) => onSelect(flight)} busy={busy} error={error} replacement />
+          onSelect={(_direction, flight) => onSelect(flight)} busy={busy} feedback={feedback} replacement />
       </div>
     </div>
   )
